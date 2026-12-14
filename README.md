@@ -43,7 +43,7 @@ Modular monolith: Starlette API + static frontend + SQLite + optional capture he
 
 ## 5. Technology
 
-Python 3.13 (3.11+ intended), Starlette, pydantic, uvicorn, stdlib `sqlite3`; frontend in dependency-free ES modules with hand-written SVG; pytest, mypy and Playwright for verification. **Substitutions for the originally requested FastAPI/SQLAlchemy/Scapy/React/Vite/Cytoscape stack, and why, are listed in [ARCHITECTURE](docs/ARCHITECTURE.md#deviations-from-the-original-stack-request-and-why).**
+Python 3.13 (3.11+ intended), Starlette, pydantic, uvicorn, stdlib `sqlite3`; frontend in dependency-free ES modules with hand-written SVG; pytest, mypy and Playwright for verification. **The rationale behind the technology stack choices and deviations is documented in [ARCHITECTURE](docs/ARCHITECTURE.md#deviations-from-the-original-stack-request-and-why).**
 
 ## 6. Screenshots
 
