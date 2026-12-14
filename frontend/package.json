@@ -1,0 +1,10 @@
+{
+  "name": "netshield-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dependency-free ES-module single-page app. No build step: the files in this folder are served as-is.",
+  "type": "module",
+  "scripts": {
+    "check": "for f in js/*.js js/pages/*.js; do node --check \"$f\" || exit 1; done"
+  }
+}

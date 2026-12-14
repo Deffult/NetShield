@@ -1,0 +1,195 @@
+"""Flows, devices, findings, detection rules."""
+from __future__ import annotations
+
+import time
+from typing import Any
+
+from pydantic import BaseModel, Field
+from starlette.requests import Request
+
+from ....database.db import dumps, loads
+from ....detection.engine import RULES_BY_ID
+from ....investigation.evidence import finding_row, flow_row
+from ....processing.normalizer import ip_scope
+from ..common import ApiError, Query, not_found, paged, path_id, qfloat, qstr, route, services
+
+FLOW_SORT = {"time": "first_seen", "bytes": "bytes_fwd+bytes_rev", "packets": "packets_fwd+packets_rev", "src": "src_ip", "dst": "dst_ip", "dport": "dst_port", "proto": "proto", "duration": "last_seen-first_seen"}
+
+
+@route("GET", "/flows", "List flows (filter, search, sort, paginate)", "Traffic")
+def list_flows(request: Request) -> dict[str, Any]:
+    db = services(request).db
+    q = Query(request, FLOW_SORT, "time", "asc")
+    q.eq("capture_id", "capture_id", cast=int)
+    q.eq("project_id", "project_id", cast=int)
+    q.eq("proto", "proto", {"TCP", "UDP", "ICMP", "ICMPv6"})
+    q.eq("src_ip", "src_ip")
+    q.eq("dst_ip", "dst_ip")
+    q.eq("dst_port", "dst_port", cast=int)
+    q.eq("state", "state")
+    q.eq("app_proto", "app_proto")
+    ip = qstr(request, "ip")
+    if ip:
+        q.add("(src_ip = ? OR dst_ip = ?)", ip, ip)
+    port = qstr(request, "port")
+    if port and port.isdigit():
+        q.add("(src_port = ? OR dst_port = ?)", int(port), int(port))
+    text = qstr(request, "q", maxlen=100)
+    if text:
+        like = f"%{text.replace('%', '').replace('_', '')}%"
+        q.add("(src_ip LIKE ? OR dst_ip LIKE ? OR app_proto LIKE ? OR proto LIKE ? OR CAST(dst_port AS TEXT) LIKE ?)", like, like, like, like, like)
+    t0, t1 = qfloat(request, "time_from"), qfloat(request, "time_to")
+    if t0 is not None:
+        q.add("last_seen >= ?", t0)
+    if t1 is not None:
+        q.add("first_seen <= ?", t1)
+    total = db.scalar(f"SELECT COUNT(*) FROM flows {q.where}", q.params)
+    tail, p = q.page_sql()
+    rows = db.query(f"SELECT * FROM flows {q.where} {tail}", q.params + p)
+    return paged([flow_row(r) for r in rows], total, q)
+
+
+@route("GET", "/flows/{id:int}", "Get flow details (with related findings)", "Traffic")
+def get_flow(request: Request) -> dict[str, Any]:
+    db, fid = services(request).db, path_id(request)
+    r = db.one("SELECT * FROM flows WHERE id=?", (fid,))
+    if r is None:
+        raise not_found("flow")
+    d = flow_row(r)
+    d["related_findings"] = [{"id": f["id"], "rule_id": f["rule_id"], "title": f["title"], "severity": f["severity"], "incident_id": f["incident_id"]}
+                             for f in db.query("SELECT id, rule_id, title, severity, incident_id FROM findings WHERE capture_id=? AND evidence LIKE ?", (r["capture_id"], f'%"flow_ids":%{fid}%'))
+                             if fid in loads(db.scalar("SELECT evidence FROM findings WHERE id=?", (f["id"],)), {}).get("flow_ids", [])]
+    return d
+
+
+@route("GET", "/devices", "List observed devices", "Traffic")
+def list_devices(request: Request) -> dict[str, Any]:
+    db = services(request).db
+    q = Query(request, {"ip": "ip", "bytes_out": "bytes_out", "bytes_in": "bytes_in", "packets": "packets_out+packets_in", "last_seen": "last_seen"}, "bytes_out")
+    q.eq("capture_id", "capture_id", cast=int)
+    q.eq("project_id", "project_id", cast=int)
+    q.eq("scope", "scope", {"internal", "external", "unknown", "multicast", "broadcast"})
+    text = qstr(request, "q", maxlen=60)
+    if text:
+        q.add("(ip LIKE ? OR mac LIKE ?)", f"%{text}%", f"%{text}%")
+    total = db.scalar(f"SELECT COUNT(*) FROM devices {q.where}", q.params)
+    tail, p = q.page_sql()
+    rows = db.query(f"SELECT * FROM devices {q.where} {tail}", q.params + p)
+    return paged([dict(r) for r in rows], total, q)
+
+
+@route("GET", "/devices/{id:int}", "Device detail with related flows, findings and incidents", "Traffic")
+def get_device(request: Request) -> dict[str, Any]:
+    db = services(request).db
+    r = db.one("SELECT * FROM devices WHERE id=?", (path_id(request),))
+    if r is None:
+        raise not_found("device")
+    cid, ip = r["capture_id"], r["ip"]
+    d = dict(r)
+    d["flows_out"] = db.scalar("SELECT COUNT(*) FROM flows WHERE capture_id=? AND src_ip=?", (cid, ip))
+    d["flows_in"] = db.scalar("SELECT COUNT(*) FROM flows WHERE capture_id=? AND dst_ip=?", (cid, ip))
+    d["top_peers"] = [dict(x) for x in db.query(
+        "SELECT CASE WHEN src_ip=? THEN dst_ip ELSE src_ip END AS peer, COUNT(*) AS flows, SUM(bytes_fwd+bytes_rev) AS bytes FROM flows WHERE capture_id=? AND (src_ip=? OR dst_ip=?) GROUP BY peer ORDER BY bytes DESC LIMIT 10", (ip, cid, ip, ip))]
+    d["findings"] = [{"id": f["id"], "rule_id": f["rule_id"], "title": f["title"], "severity": f["severity"], "incident_id": f["incident_id"]} for f in db.query("SELECT id, rule_id, title, severity, incident_id FROM findings WHERE capture_id=? AND (src_ip=? OR dst_ips LIKE ?)", (cid, ip, f'%"{ip}"%'))]
+    d["incidents"] = [dict(i) for i in db.query("SELECT id, title, severity, status FROM incidents WHERE capture_id=? AND (src_ips LIKE ? OR dst_ips LIKE ?)", (cid, f'%"{ip}"%', f'%"{ip}"%'))]
+    base = db.query("SELECT metric, median, mad, n, updated_at FROM behavioral_baselines WHERE project_id=? AND device_ip=?", (r["project_id"], ip))
+    d["baseline"] = {"status": "established" if base and min(b["n"] for b in base) >= 12 else "cold-start" if base else "none", "metrics": [dict(b) for b in base]}
+    return d
+
+
+# ---------------------------------------------------------------- findings
+@route("GET", "/findings", "List findings", "Detection")
+def list_findings(request: Request) -> dict[str, Any]:
+    db = services(request).db
+    q = Query(request, {"time": "first_seen", "risk": "risk_score", "confidence": "confidence_score", "severity": "risk_score", "rule": "rule_id"}, "time")
+    q.eq("capture_id", "capture_id", cast=int)
+    q.eq("project_id", "project_id", cast=int)
+    q.eq("rule_id", "rule_id")
+    q.eq("severity", "severity", {"info", "low", "medium", "high", "critical"})
+    q.eq("src_ip", "src_ip")
+    q.eq("incident_id", "incident_id", cast=int)
+    ip = qstr(request, "ip")
+    if ip:
+        q.add("(src_ip = ? OR dst_ips LIKE ?)", ip, f'%"{ip}"%')
+    mr = qfloat(request, "min_risk")
+    if mr is not None:
+        q.add("risk_score >= ?", mr)
+    total = db.scalar(f"SELECT COUNT(*) FROM findings {q.where}", q.params)
+    tail, p = q.page_sql()
+    rows = db.query(f"SELECT * FROM findings {q.where} {tail}", q.params + p)
+    return paged([finding_row(r) for r in rows], total, q)
+
+
+@route("GET", "/findings/{id:int}", "Get finding with evidence and score breakdown", "Detection")
+def get_finding(request: Request) -> dict[str, Any]:
+    db = services(request).db
+    r = db.one("SELECT * FROM findings WHERE id=?", (path_id(request),))
+    if r is None:
+        raise not_found("finding")
+    d = finding_row(r)
+    ids = d["evidence"].get("flow_ids", [])
+    d["flows"] = [flow_row(x) for x in db.query(f"SELECT * FROM flows WHERE id IN ({','.join('?' * len(ids))}) ORDER BY first_seen", ids)] if ids else []
+    rule = RULES_BY_ID.get(d["rule_id"])
+    d["rule"] = {"name": rule.name, "description": rule.description, "limitations": rule.limitations} if rule else None
+    return d
+
+
+# ---------------------------------------------------------------- rules
+def _rule(r: Any) -> dict[str, Any]:
+    d = dict(r)
+    d["enabled"] = bool(d["enabled"])
+    d["params"] = loads(d["params"], {})
+    impl = RULES_BY_ID.get(d["id"])
+    d["default_params"] = impl.default_params if impl else {}
+    d["limitations"] = impl.limitations if impl else ""
+    return d
+
+
+@route("GET", "/detection-rules", "List detection rules with their parameters", "Detection")
+def list_rules(request: Request) -> dict[str, Any]:
+    db = services(request).db
+    items = [_rule(r) for r in db.query("SELECT * FROM detection_rules ORDER BY id")]
+    return {"items": items, "total": len(items)}
+
+
+class RulePatch(BaseModel):
+    enabled: bool | None = None
+    severity: str | None = Field(default=None, pattern="^(info|low|medium|high|critical)$")
+    params: dict[str, Any] | None = None
+    reset_params: bool = False
+
+
+@route("PATCH", "/detection-rules/{id}", "Enable/disable a rule or change its severity/thresholds", "Detection", RulePatch, role="admin")
+def patch_rule(request: Request, body: RulePatch) -> dict[str, Any]:
+    db, rid = services(request).db, request.path_params["id"]
+    row = db.one("SELECT * FROM detection_rules WHERE id=?", (rid,))
+    impl = RULES_BY_ID.get(rid)
+    if row is None or impl is None:
+        raise not_found("rule")
+    params = loads(row["params"], {})
+    if body.reset_params:
+        params = dict(impl.default_params)
+    if body.params:
+        for k, v in body.params.items():
+            if k not in impl.default_params:
+                raise ApiError(422, "validation_error", f"unknown parameter '{k}' for {rid}", {"allowed": sorted(impl.default_params)})
+            d = impl.default_params[k]
+            zero_ok = k == "slow_window_seconds"  # 0 switches the slow pass off
+            if isinstance(d, bool):
+                ok = isinstance(v, bool)
+            elif isinstance(d, (int, float)):
+                ok = isinstance(v, (int, float)) and not isinstance(v, bool) and (v >= 0 if zero_ok else v > 0) and v < 1e12
+            elif isinstance(d, list):
+                # lists hold either whole numbers (ports) or short strings (IPs/CIDRs); bounded so a rule cannot be fed an unbounded or nested structure
+                elem = int if (d and isinstance(d[0], int)) else str
+                ok = isinstance(v, list) and len(v) <= 500 and all(isinstance(x, elem) and not isinstance(x, bool) and (isinstance(x, int) or len(x) <= 64) for x in v)
+            else:
+                ok = isinstance(v, type(d))
+            if not ok:
+                raise ApiError(422, "validation_error", f"parameter '{k}' has an invalid value (expected {type(d).__name__}{', >= 0' if zero_ok else ', > 0' if isinstance(d, (int, float)) and not isinstance(d, bool) else ''}{'; list of at most 500 short strings' if isinstance(d, list) and not (d and isinstance(d[0], int)) else '; list of whole numbers' if isinstance(d, list) else ''})")
+            params[k] = v
+    enabled = int(body.enabled) if body.enabled is not None else row["enabled"]
+    sev = body.severity or row["severity"]
+    db.execute("UPDATE detection_rules SET enabled=?, severity=?, params=?, updated_at=? WHERE id=?", (enabled, sev, dumps(params), time.time(), rid))
+    db.audit("user", "rule.update", f"rule:{rid}", body.model_dump(exclude_none=True))
+    return _rule(db.one("SELECT * FROM detection_rules WHERE id=?", (rid,)))

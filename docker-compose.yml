@@ -1,0 +1,32 @@
+# NetShield: backend + frontend, persistent data volume, localhost-only publishing.
+# STATUS: validated with `docker compose config` only. Images were NOT built or run (no Docker daemon in the dev sandbox).
+# Live capture is intentionally not offered in Docker; run the backend natively for it (docs/INSTALLATION.md).
+services:
+  backend:
+    build: ./backend
+    environment:
+      NETSHIELD_MAX_UPLOAD_MB: ${NETSHIELD_MAX_UPLOAD_MB:-100}
+      NETSHIELD_CORS_ORIGINS: ${NETSHIELD_CORS_ORIGINS:-http://127.0.0.1:8080,http://localhost:8080}
+      NETSHIELD_AUTH: "on"
+      NETSHIELD_ADMIN_PASSWORD: ${NETSHIELD_ADMIN_PASSWORD:?set NETSHIELD_ADMIN_PASSWORD (at least 10 characters) in .env; it must be changed at first sign-in}
+      NETSHIELD_COOKIE_SECURE: ${NETSHIELD_COOKIE_SECURE:-off}   # set to on when this is served over HTTPS
+      NETSHIELD_TRUST_PROXY: "on"                                # the only way in is the bundled nginx, which appends the client address
+    volumes:
+      - netshield-data:/data
+    expose:
+      - "8000"                       # not published to the host; only the frontend proxy can reach it
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:80"          # localhost by default; for company-wide access put TLS in front (docs/SECURITY.md) before widening this
+    restart: unless-stopped
+volumes:
+  netshield-data:

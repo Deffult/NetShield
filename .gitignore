@@ -1,0 +1,28 @@
+__pycache__/
+*.pyc
+.venv/
+.mypy_cache/
+.pytest_cache/
+node_modules/
+# runtime data: captures, database, reports (may contain network metadata)
+backend/data/
+data/uploads/
+data/live/
+data/reports/
+*.db
+*.db-wal
+*.db-shm
+.env
+# Runtime data and uploaded captures
+data/runtime/
+data/uploads/
+data/live/
+data/reports/
+
+# Environment files
+.env.*
+!.env.example
+
+# Private keys and certificates
+*.key
+*.pem

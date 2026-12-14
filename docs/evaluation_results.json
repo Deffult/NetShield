@@ -1,0 +1,599 @@
+{
+  "generated_at": "2026-12-13 15:34:51 UTC",
+  "environment": {
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "cpu_count": 2,
+    "machine": "x86_64"
+  },
+  "thresholds": {
+    "NS-R001": {
+      "window_seconds": 60,
+      "min_unique_ports": 25,
+      "min_failed_ratio": 0.3,
+      "min_low_data_ratio": 0.8,
+      "min_rate_per_sec": 2.0,
+      "slow_window_seconds": 1800,
+      "slow_min_unique_ports": 40,
+      "slow_min_failed_ratio": 0.5
+    },
+    "NS-R002": {
+      "window_seconds": 60,
+      "min_unique_hosts": 20,
+      "min_unanswered_ratio": 0.3,
+      "min_rate_per_sec": 1.0,
+      "port_concentration": 0.7,
+      "slow_window_seconds": 1800,
+      "slow_min_unique_hosts": 30,
+      "slow_min_unanswered_ratio": 0.6
+    },
+    "NS-R003": {
+      "window_seconds": 60,
+      "min_queries": 20,
+      "max_query_rate": 1.5,
+      "min_nxdomain_ratio": 0.5,
+      "min_responses_for_ratio": 10,
+      "min_unique_subdomains": 30,
+      "long_name_length": 50,
+      "min_long_name_share": 0.25,
+      "entropy_threshold": 3.3,
+      "min_entropy_label_length": 16,
+      "min_entropy_share": 0.5,
+      "min_indicators": 2
+    },
+    "NS-R004": {
+      "min_connections": 8,
+      "min_interval_seconds": 5.0,
+      "max_interval_seconds": 3600.0,
+      "max_robust_cv": 0.15,
+      "regular_tolerance": 0.2,
+      "min_regular_fraction": 0.8,
+      "max_size_cv": 0.25,
+      "benign_ports": [
+        53,
+        67,
+        68,
+        123,
+        137,
+        138,
+        161,
+        546,
+        547,
+        1900,
+        5353,
+        5355
+      ]
+    },
+    "NS-R005": {
+      "min_events": 3,
+      "unsolicited_window_seconds": 10.0,
+      "min_victims": 2,
+      "ignore_vrrp": true,
+      "min_traffic_packets": 5
+    },
+    "NS-R006": {
+      "z_threshold": 6.0,
+      "lookback_windows": 30,
+      "min_reference_windows": 8,
+      "min_families": 2,
+      "min_abs_packets": 200,
+      "min_abs_bytes": 100000,
+      "min_abs_conns": 10,
+      "min_abs_dsts": 10,
+      "mix_shift_threshold": 0.5,
+      "min_mix_flows": 10
+    },
+    "NS-R007": {
+      "min_out_bytes": 20000000,
+      "min_out_in_ratio": 8.0,
+      "session_gap_seconds": 300.0,
+      "min_duration_seconds": 10.0,
+      "allow_destinations": []
+    },
+    "NS-R008": {
+      "ports": [
+        21,
+        22,
+        23,
+        110,
+        143,
+        445,
+        1433,
+        3306,
+        3389,
+        5432,
+        5900,
+        5985
+      ],
+      "window_seconds": 120.0,
+      "min_attempts": 15,
+      "max_session_seconds": 10.0,
+      "min_short_ratio": 0.8,
+      "min_completed_ratio": 0.6,
+      "allow_sources": []
+    },
+    "NS-R009": {
+      "ports": [
+        22,
+        135,
+        139,
+        445,
+        3389,
+        5900,
+        5985,
+        5986
+      ],
+      "window_seconds": 600.0,
+      "min_hosts": 5,
+      "min_completed_ratio": 0.6,
+      "min_services": 1,
+      "allow_sources": []
+    },
+    "NS-R010": {
+      "ignore_unanswered_connections": false
+    },
+    "NS-B001": {
+      "z_threshold": 6.0,
+      "min_windows": 12,
+      "trim_z": 4.0,
+      "min_abs_unique_dsts": 15,
+      "min_abs_unique_ports": 20,
+      "min_abs_conn_count": 25,
+      "min_abs_dns_queries": 25
+    }
+  },
+  "evaluation": {
+    "seeds": [
+      601,
+      602,
+      603,
+      604,
+      605,
+      606,
+      607,
+      608,
+      609,
+      610,
+      611,
+      612,
+      613,
+      614,
+      615,
+      616,
+      617,
+      618,
+      619,
+      620
+    ],
+    "scenarios": 18,
+    "runs": 360,
+    "device_level": {
+      "tp": 320,
+      "fp": 1,
+      "fn": 0,
+      "tn": 2539,
+      "precision": 0.9968847352024922,
+      "recall": 1.0,
+      "f1": 0.9984399375975038,
+      "false_positive_rate": 0.0003937007874015748
+    },
+    "per_rule_recall": {
+      "NS-R001": {
+        "detected": 60,
+        "expected": 60,
+        "recall": 1.0
+      },
+      "NS-R002": {
+        "detected": 20,
+        "expected": 20,
+        "recall": 1.0
+      },
+      "NS-R003": {
+        "detected": 40,
+        "expected": 40,
+        "recall": 1.0
+      },
+      "NS-R004": {
+        "detected": 40,
+        "expected": 40,
+        "recall": 1.0
+      },
+      "NS-R005": {
+        "detected": 60,
+        "expected": 60,
+        "recall": 1.0
+      },
+      "NS-R006": {
+        "detected": 20,
+        "expected": 20,
+        "recall": 1.0
+      },
+      "NS-R007": {
+        "detected": 20,
+        "expected": 20,
+        "recall": 1.0
+      },
+      "NS-R008": {
+        "detected": 20,
+        "expected": 20,
+        "recall": 1.0
+      },
+      "NS-R009": {
+        "detected": 20,
+        "expected": 20,
+        "recall": 1.0
+      },
+      "NS-R010": {
+        "detected": 20,
+        "expected": 20,
+        "recall": 1.0
+      }
+    },
+    "per_scenario": {
+      "01_normal_browsing": {
+        "runs": 20,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "tn": 140,
+        "findings": 0,
+        "incidents": 0,
+        "errors": 0
+      },
+      "02_port_scan": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "tn": 140,
+        "findings": 60,
+        "incidents": 20,
+        "errors": 0
+      },
+      "03_host_scan": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "tn": 160,
+        "findings": 60,
+        "incidents": 20,
+        "errors": 0
+      },
+      "04_dns_anomaly": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "tn": 120,
+        "findings": 60,
+        "incidents": 20,
+        "errors": 0
+      },
+      "05_beacon": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 1,
+        "fn": 0,
+        "tn": 119,
+        "findings": 21,
+        "incidents": 21,
+        "errors": 0
+      },
+      "06_arp_spoof": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "tn": 120,
+        "findings": 20,
+        "incidents": 20,
+        "errors": 0
+      },
+      "07_traffic_volume": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "tn": 120,
+        "findings": 40,
+        "incidents": 20,
+        "errors": 0
+      },
+      "08_benign_periodic": {
+        "runs": 20,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "tn": 140,
+        "findings": 0,
+        "incidents": 0,
+        "errors": 0
+      },
+      "09_benign_high_volume": {
+        "runs": 20,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "tn": 140,
+        "findings": 0,
+        "incidents": 0,
+        "errors": 0
+      },
+      "10_mixed": {
+        "runs": 20,
+        "tp": 80,
+        "fp": 0,
+        "fn": 0,
+        "tn": 80,
+        "findings": 161,
+        "incidents": 80,
+        "errors": 0
+      },
+      "11_exfiltration": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "tn": 120,
+        "findings": 20,
+        "incidents": 20,
+        "errors": 0
+      },
+      "12_brute_force": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "tn": 140,
+        "findings": 20,
+        "incidents": 20,
+        "errors": 0
+      },
+      "13_lateral_movement": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "tn": 280,
+        "findings": 20,
+        "incidents": 20,
+        "errors": 0
+      },
+      "14_slow_scan": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "tn": 140,
+        "findings": 20,
+        "incidents": 20,
+        "errors": 0
+      },
+      "15_arp_attacker_first": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "tn": 120,
+        "findings": 20,
+        "incidents": 20,
+        "errors": 0
+      },
+      "16_ioc_contact": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "tn": 120,
+        "findings": 20,
+        "incidents": 20,
+        "errors": 0
+      },
+      "17_benign_symmetric_transfer": {
+        "runs": 20,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "tn": 140,
+        "findings": 0,
+        "incidents": 0,
+        "errors": 0
+      },
+      "18_benign_admin_work": {
+        "runs": 20,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "tn": 200,
+        "findings": 0,
+        "incidents": 0,
+        "errors": 0
+      }
+    },
+    "false_positives": [
+      {
+        "scenario": "05_beacon",
+        "seed": 616,
+        "device": "192.168.1.15",
+        "rules": [
+          "NS-R004"
+        ]
+      }
+    ],
+    "false_negatives": [],
+    "incidents_per_malicious_actor": {
+      "mean": 1.0,
+      "max": 1
+    },
+    "evidence_onset_offset_s": {
+      "NS-R001": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 340.0,
+        "n": 60
+      },
+      "NS-R002": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 20
+      },
+      "NS-R003": {
+        "median": 107.62452697753906,
+        "min": -19.93082094192505,
+        "max": 240.0,
+        "n": 40
+      },
+      "NS-R004": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 40
+      },
+      "NS-R005": {
+        "median": 0.009999990463256836,
+        "min": 0.0,
+        "max": 390.0,
+        "n": 60
+      },
+      "NS-R006": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 20
+      },
+      "NS-R007": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 20
+      },
+      "NS-R008": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 20
+      },
+      "NS-R009": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 20
+      },
+      "NS-R010": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 20
+      }
+    },
+    "throughput": {
+      "packets": 4171950,
+      "bytes": 2389677430,
+      "wall_seconds": 61.956,
+      "packets_per_second": 67338,
+      "megabytes_per_second": 38.57
+    }
+  },
+  "scale_test_instrumented": {
+    "packets": 1000000,
+    "file_mb": 270.0,
+    "flows": 20000,
+    "findings": 0,
+    "instrumented_seconds_total": 121.66,
+    "instrumented_seconds_pipeline": 70.05,
+    "tracemalloc_peak_mb": 103.7,
+    "process_max_rss_mb": 314.8,
+    "note": "timing here includes tracemalloc overhead; see throughput in the scenario run for un-instrumented speed"
+  },
+  "scale_test_plain": {
+    "packets": 1000000,
+    "pipeline_seconds": 13.31,
+    "detection_seconds": 8.27,
+    "packets_per_second": 46328
+  },
+  "evasion_probes": {
+    "slow_port_scan": {
+      "expected_actor": "192.168.1.14",
+      "expected_rules": [
+        "NS-R001"
+      ],
+      "detected_expected_rule_for_actor": true,
+      "all_findings": [
+        "192.168.1.14:NS-R001"
+      ]
+    },
+    "slow_host_scan": {
+      "expected_actor": "192.168.1.13",
+      "expected_rules": [
+        "NS-R002"
+      ],
+      "detected_expected_rule_for_actor": true,
+      "all_findings": [
+        "192.168.1.13:NS-R002"
+      ]
+    },
+    "jittered_beacon": {
+      "expected_actor": "192.168.1.11",
+      "expected_rules": [
+        "NS-R004"
+      ],
+      "detected_expected_rule_for_actor": false,
+      "all_findings": []
+    },
+    "slow_dns_exfil": {
+      "expected_actor": "192.168.1.12",
+      "expected_rules": [
+        "NS-R003"
+      ],
+      "detected_expected_rule_for_actor": false,
+      "all_findings": []
+    },
+    "single_flow_upload_exfil": {
+      "expected_actor": "192.168.1.10",
+      "expected_rules": [
+        "NS-B001",
+        "NS-R006"
+      ],
+      "detected_expected_rule_for_actor": false,
+      "all_findings": []
+    },
+    "arp_attacker_first": {
+      "expected_actor": "192.168.1.15",
+      "expected_rules": [
+        "NS-R005"
+      ],
+      "detected_expected_rule_for_actor": false,
+      "all_findings": [
+        "mac:02:00:00:00:00:01:NS-R005"
+      ]
+    },
+    "split_exfil_many_destinations": {
+      "expected_actor": "192.168.1.10",
+      "expected_rules": [
+        "NS-R007"
+      ],
+      "detected_expected_rule_for_actor": false,
+      "all_findings": []
+    },
+    "slow_brute_force": {
+      "expected_actor": "192.168.1.14",
+      "expected_rules": [
+        "NS-R008"
+      ],
+      "detected_expected_rule_for_actor": false,
+      "all_findings": [
+        "192.168.1.14:NS-R004"
+      ]
+    },
+    "slow_lateral_movement": {
+      "expected_actor": "192.168.1.15",
+      "expected_rules": [
+        "NS-R009"
+      ],
+      "detected_expected_rule_for_actor": false,
+      "all_findings": []
+    }
+  }
+}

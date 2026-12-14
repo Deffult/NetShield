@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>NetShield – Network Threat Detection &amp; Investigation</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 4 7v9c0 7 5 12 12 14 7-2 12-7 12-14V7z' fill='%234f9dff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <header class="topbar">
+      <button class="btn btn-ghost nav-toggle" id="nav-toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav">☰</button>
+      <div class="brand"><svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path d="M16 2 4 7v9c0 7 5 12 12 14 7-2 12-7 12-14V7z" fill="currentColor"/></svg><span>NetShield</span><span class="ver muted" id="ver"></span></div>
+      <div class="topbar-right">
+        <label class="scope"><span class="sr-only">Capture scope</span><select id="scope" aria-label="Capture scope"></select></label>
+        <span class="whoami" id="whoami" hidden><span class="who-name" id="who-name"></span><span class="badge role-badge" id="who-role"></span></span>
+        <button class="btn" id="signout" hidden>Sign out</button>
+        <button class="btn" id="theme" aria-label="Toggle light/dark theme">Theme</button>
+      </div>
+    </header>
+    <nav class="nav" id="nav" aria-label="Main"></nav>
+    <main id="main" tabindex="-1"></main>
+  </div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <noscript><p class="noscript">NetShield needs JavaScript enabled. It makes no external requests.</p></noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,340 @@
+{
+  "01_normal_browsing": {
+    "description": "Six LAN hosts doing DNS + HTTPS browsing only.",
+    "malicious": {},
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.14",
+      "192.168.1.15"
+    ],
+    "attack_start": 0,
+    "packets": 5427,
+    "seed": 1
+  },
+  "02_port_scan": {
+    "description": "Host .14 browses normally, then SYN-scans ports 1-1000 on .20.",
+    "malicious": {
+      "192.168.1.14": [
+        "NS-R001"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.15",
+      "192.168.1.20"
+    ],
+    "attack_start": 1700000200.0,
+    "packets": 7430,
+    "seed": 1
+  },
+  "03_host_scan": {
+    "description": "Host .13 browses normally, then probes tcp/445 across 192.168.1.2-254.",
+    "malicious": {
+      "192.168.1.13": [
+        "NS-R002"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.14",
+      "192.168.1.15"
+    ],
+    "attack_start": 1700000200.0,
+    "packets": 5682,
+    "seed": 1
+  },
+  "04_dns_anomaly": {
+    "description": "Host .12 emits 240 random long subdomain queries (90% NXDOMAIN) to one zone.",
+    "malicious": {
+      "192.168.1.12": [
+        "NS-R003"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.13",
+      "192.168.1.14",
+      "192.168.1.15"
+    ],
+    "attack_start": 1700000180.0,
+    "packets": 5907,
+    "seed": 1
+  },
+  "05_beacon": {
+    "description": "Host .11 connects to 203.0.113.250:8443 every 30s +/-1s (~18 times) while browsing.",
+    "malicious": {
+      "192.168.1.11": [
+        "NS-R004"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.14",
+      "192.168.1.15"
+    ],
+    "attack_start": 1700000060.0,
+    "packets": 10509,
+    "seed": 1
+  },
+  "06_arp_spoof": {
+    "description": "Host .15 sends unsolicited ARP replies binding the gateway IP to its own MAC.",
+    "malicious": {
+      "192.168.1.15": [
+        "NS-R005"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.14"
+    ],
+    "attack_start": 1700000150.0,
+    "packets": 5463,
+    "seed": 1
+  },
+  "07_traffic_volume": {
+    "description": "Host .10 suddenly opens 60 connections to 60 new destinations with heavy outbound data over 30s.",
+    "malicious": {
+      "192.168.1.10": [
+        "NS-R006"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.14",
+      "192.168.1.15"
+    ],
+    "attack_start": 1700000200.0,
+    "packets": 6867,
+    "seed": 1
+  },
+  "08_benign_periodic": {
+    "description": "NTP every 64s (.13) and a jittery 45s HTTPS poll (.14): benign periodic traffic.",
+    "malicious": {},
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.14",
+      "192.168.1.15"
+    ],
+    "attack_start": 0,
+    "packets": 5500,
+    "seed": 1
+  },
+  "09_benign_high_volume": {
+    "description": "Host .12 downloads one large file from one server (single flow, ~1.5MB/s for 60s).",
+    "malicious": {},
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.14",
+      "192.168.1.15"
+    ],
+    "attack_start": 0,
+    "packets": 12630,
+    "seed": 1
+  },
+  "10_mixed": {
+    "description": "Normal browsing + port scan (.14), DNS anomaly (.12), beacon (.11), ARP spoof (.15).",
+    "malicious": {
+      "192.168.1.14": [
+        "NS-R001"
+      ],
+      "192.168.1.12": [
+        "NS-R003"
+      ],
+      "192.168.1.11": [
+        "NS-R004"
+      ],
+      "192.168.1.15": [
+        "NS-R005"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.13",
+      "192.168.1.20"
+    ],
+    "attack_start": 1700000060.0,
+    "packets": 12529,
+    "seed": 1
+  },
+  "11_exfiltration": {
+    "description": "Host .12 browses, then uploads ~30 MB to one external server in a single 110 s connection (replies are tiny).",
+    "malicious": {
+      "192.168.1.12": [
+        "NS-R007"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.13",
+      "192.168.1.14",
+      "192.168.1.15"
+    ],
+    "attack_start": 1700000120.0,
+    "packets": 36536,
+    "seed": 1
+  },
+  "12_brute_force": {
+    "description": "Host .14 opens 40 short SSH sessions to .20 within ~100 s (repeated login attempts).",
+    "malicious": {
+      "192.168.1.14": [
+        "NS-R008"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.15",
+      "192.168.1.20"
+    ],
+    "attack_start": 1700000150.0,
+    "packets": 5907,
+    "seed": 1
+  },
+  "13_lateral_movement": {
+    "description": "Host .15 opens completed SMB (and some RDP) sessions to 8 different internal hosts in ~3 minutes.",
+    "malicious": {
+      "192.168.1.15": [
+        "NS-R009"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.14",
+      "192.168.1.30",
+      "192.168.1.31",
+      "192.168.1.32",
+      "192.168.1.33",
+      "192.168.1.34",
+      "192.168.1.35",
+      "192.168.1.36",
+      "192.168.1.37"
+    ],
+    "attack_start": 1700000160.0,
+    "packets": 5619,
+    "seed": 1
+  },
+  "14_slow_scan": {
+    "description": "Host .13 probes 60 ports on .20, one every ~20 s for ~20 minutes (evades a 60 s window).",
+    "malicious": {
+      "192.168.1.13": [
+        "NS-R001"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.14",
+      "192.168.1.15",
+      "192.168.1.20"
+    ],
+    "attack_start": 1700000120.0,
+    "packets": 25286,
+    "seed": 1
+  },
+  "15_arp_attacker_first": {
+    "description": "Host .15 is already spoofing the gateway IP when the capture starts; the real gateway only answers genuine requests later.",
+    "malicious": {
+      "192.168.1.15": [
+        "NS-R005"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.14"
+    ],
+    "attack_start": 1700000000.0,
+    "packets": 4791,
+    "seed": 1
+  },
+  "16_ioc_contact": {
+    "description": "Host .10 resolves a domain and connects to an IP that are both on the analyst's indicator list.",
+    "malicious": {
+      "192.168.1.10": [
+        "NS-R010"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.14",
+      "192.168.1.15"
+    ],
+    "attack_start": 1700000140.0,
+    "packets": 5465,
+    "seed": 1,
+    "iocs": {
+      "ip": {
+        "203.0.113.66": "test indicator (documentation range)"
+      },
+      "domain": {
+        "update-check.badcdn.test": "test indicator"
+      }
+    }
+  },
+  "17_benign_symmetric_transfer": {
+    "description": "Host .11 exchanges ~22 MB in each direction with one server over 140 s (video call or two-way sync).",
+    "malicious": {},
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.14",
+      "192.168.1.15"
+    ],
+    "attack_start": 0,
+    "packets": 43414,
+    "seed": 1
+  },
+  "18_benign_admin_work": {
+    "description": "Host .10 holds 5 long SSH sessions to one server; .12 uses SMB on two file servers.",
+    "malicious": {},
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.14",
+      "192.168.1.15",
+      "192.168.1.20",
+      "192.168.1.30",
+      "192.168.1.31"
+    ],
+    "attack_start": 0,
+    "packets": 6105,
+    "seed": 1
+  }
+}

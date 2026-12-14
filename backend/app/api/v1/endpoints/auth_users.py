@@ -1,0 +1,135 @@
+"""Sign-in, sessions and user administration."""
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, Field
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+
+from ....core.security import ROLES
+from ....services.auth import AuthError
+from ..common import SESSION_COOKIE, ApiError, route, services
+
+
+class LoginBody(BaseModel):
+    username: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class PasswordBody(BaseModel):
+    current_password: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(min_length=1, max_length=200)
+
+
+class UserCreate(BaseModel):
+    username: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=1, max_length=200)
+    role: str = "analyst"
+
+
+class UserPatch(BaseModel):
+    role: str | None = None
+    enabled: bool | None = None
+    password: str | None = Field(default=None, max_length=200)
+
+
+def _check_role(role: str | None) -> None:
+    if role is not None and role not in ROLES:
+        raise ApiError(422, "validation_error", f"role must be one of {', '.join(ROLES)}")
+
+
+def _client(request: Request) -> str:
+    """Address used for the per-IP login throttle. Behind a trusted reverse proxy (NETSHIELD_TRUST_PROXY=on) every request would
+    otherwise appear to come from the proxy, so five bad logins from anyone would lock everybody out. The proxy appends the address
+    it saw as the LAST X-Forwarded-For entry; earlier entries are client-supplied and ignored. Never enable this unless the backend
+    is reachable only through that proxy."""
+    if services(request).settings.trust_proxy:
+        fwd = request.headers.get("x-forwarded-for", "")
+        last = fwd.split(",")[-1].strip() if fwd else ""
+        if last:
+            return last[:64]
+    return request.client.host if request.client else "unknown"
+
+
+def _me(request: Request) -> dict[str, Any]:
+    u = request.state.user
+    return {"username": u.username, "role": u.role, "must_change": u.must_change, "auth_enabled": services(request).settings.auth_enabled}
+
+
+@route("POST", "/auth/login", "Sign in (sets an HttpOnly session cookie and returns a bearer token for API clients)", "Auth", LoginBody, public=True)
+def login(request: Request, body: LoginBody) -> JSONResponse:
+    svc = services(request)
+    if not svc.settings.auth_enabled:
+        raise ApiError(409, "auth_disabled", "authentication is disabled on this server")
+    try:
+        user, token = svc.auth.login(body.username, body.password, _client(request))
+    except AuthError as e:
+        r = JSONResponse({"error": {"code": e.code, "message": e.message, "details": None}}, status_code=e.status)
+        if e.retry_after:
+            r.headers["Retry-After"] = str(e.retry_after)
+        return r
+    r = JSONResponse({"username": user.username, "role": user.role, "must_change": user.must_change, "auth_enabled": True, "token": token, "expires_in": svc.settings.session_hours * 3600})
+    r.set_cookie(SESSION_COOKIE, token, max_age=svc.settings.session_hours * 3600, httponly=True, samesite="strict", secure=svc.settings.cookie_secure, path="/")
+    return r
+
+
+@route("POST", "/auth/logout", "Sign out (invalidates the session)", "Auth", role="viewer")
+def logout(request: Request) -> JSONResponse:
+    services(request).auth.logout(request.state.token)
+    r = JSONResponse({"signed_out": True})
+    r.delete_cookie(SESSION_COOKIE, path="/")
+    return r
+
+
+@route("GET", "/auth/me", "Current user (401 when signed out; auth_enabled=false in single-user local mode)", "Auth", role="viewer")
+def me(request: Request) -> dict[str, Any]:
+    return _me(request)
+
+
+@route("POST", "/auth/change-password", "Change your own password (other sessions are signed out)", "Auth", PasswordBody, role="viewer")
+def change_password(request: Request, body: PasswordBody) -> dict[str, Any]:
+    svc = services(request)
+    if not svc.settings.auth_enabled:
+        raise ApiError(409, "auth_disabled", "authentication is disabled on this server")
+    try:
+        svc.auth.change_password(request.state.user, body.current_password, body.new_password, request.state.token)
+    except AuthError as e:
+        raise ApiError(e.status, e.code, e.message) from None
+    return {"changed": True}
+
+
+@route("GET", "/users", "List users (admin)", "Users", role="admin")
+def list_users(request: Request) -> dict[str, Any]:
+    items = services(request).auth.list_users()
+    return {"items": items, "total": len(items), "roles": list(ROLES)}
+
+
+@route("POST", "/users", "Create a user; they must change the password at first sign-in (admin)", "Users", UserCreate, 201, role="admin")
+def create_user(request: Request, body: UserCreate) -> dict[str, Any]:
+    _check_role(body.role)
+    try:
+        return services(request).auth.create_user(body.username, body.password, body.role)
+    except AuthError as e:
+        raise ApiError(e.status, e.code, e.message) from None
+
+
+@route("PATCH", "/users/{id:int}", "Change role, enable/disable or reset the password of a user (admin)", "Users", UserPatch, role="admin")
+def patch_user(request: Request, body: UserPatch) -> dict[str, Any]:
+    _check_role(body.role)
+    try:
+        return services(request).auth.update_user(int(request.path_params["id"]), body.role, body.enabled, body.password)
+    except AuthError as e:
+        raise ApiError(e.status, e.code, e.message) from None
+
+
+@route("DELETE", "/users/{id:int}", "Delete a user (admin)", "Users", role="admin")
+def delete_user(request: Request) -> dict[str, Any]:
+    uid = int(request.path_params["id"])
+    if request.state.user.id == uid:
+        raise ApiError(409, "conflict", "you cannot delete your own account")
+    try:
+        services(request).auth.delete_user(uid)
+    except AuthError as e:
+        raise ApiError(e.status, e.code, e.message) from None
+    return {"deleted": True}

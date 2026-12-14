@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest==9.1.1
+mypy==2.3.1
+# Optional: browser end-to-end tests (tests/test_frontend_e2e.py) are skipped if playwright/chromium is unavailable.
+playwright==1.63.0
