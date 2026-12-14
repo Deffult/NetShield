@@ -91,7 +91,7 @@ Ten rules (NS-R001 to NS-R010) and one behavioural analyzer (NS-B001), all confi
 
 ## 14. Evaluation
 
-On 200 synthetic captures (20 unseen seeds x 10 scenarios): device-level TP 200, FP 0, FN 0, TN 1280, about 60k packets/s. **This is optimistic**: same author for generator and rules, in-distribution scenarios. Six evasion probes show misses (slow scans, jittered beacons, slow DNS exfiltration, single-flow uploads) and an ARP mis-attribution. Full numbers, tuning history and caveats: [EVALUATION](docs/EVALUATION.md).
+On 360 synthetic captures (18 scenarios x 20 held-out seeds, 601-620): device-level TP 320, FP 1, FN 0, TN 2539, about 67k packets/s end-to-end. **This is optimistic**: same author for generator and rules, in-distribution scenarios. Nine evasion probes show the limits: slow scans are now caught by the 30-minute pass, while jittered beacons, slow DNS exfiltration, small or split uploads, slow brute force and slow lateral movement still get through. Full numbers, tuning history and caveats: [EVALUATION](docs/EVALUATION.md).
 
 ## 15. Security and privacy
 
