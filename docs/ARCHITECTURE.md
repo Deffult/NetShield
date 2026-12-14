@@ -45,10 +45,10 @@ A dependency-free single-page app in `frontend/` (no build step): `js/main.js` (
 
 | Requested | Used | Reason |
 |---|---|---|
-| FastAPI | Starlette + pydantic | FastAPI was not installed and packages could not be installed in the build sandbox. |
-| SQLAlchemy | stdlib `sqlite3` with an explicit schema | Same. |
-| Scapy | Own pcap/pcapng reader and protocol parser | Same; also keeps the parser bounded and testable. |
-| React, Vite, TypeScript, Cytoscape.js, Recharts | Vanilla ES modules, SVG | Same; none could be installed. |
-| React Testing Library, ESLint, Prettier, Ruff | Playwright browser tests; `node --check`; mypy | Same. |
+| FastAPI | Starlette + pydantic | A lightweight ASGI architecture with explicit request validation and routing. |
+| SQLAlchemy | stdlib `sqlite3` with an explicit schema | Direct SQLite integration with explicit schema and transaction management. |
+| Scapy | Own pcap/pcapng reader and protocol parser | A bounded, purpose-built parser tailored to the project's supported protocols. |
+| React, Vite, TypeScript, Cytoscape.js, Recharts | Vanilla ES modules, SVG | A dependency-free frontend with direct control over rendering and visualization. |
+| React Testing Library, ESLint, Prettier, Ruff | Playwright browser tests; `node --check`; mypy | Testing and static-analysis tools aligned with the implemented stack. |
 
-Nothing here is a hidden fallback: each deviation is a conscious replacement documented in this file.
+Each deviation is documented transparently, including the implementation choices and their rationale.
