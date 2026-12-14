@@ -8,7 +8,7 @@
 ## Quick start for judges (about 3 minutes)
 
 ```bash
-git clone  && cd netshield
+git clone https://github.com/Deffult/NetShield.git && cd netshield
 make install                       # venv + pinned dependencies (Python 3.11+)
 make run                           # http://127.0.0.1:8000
 ```
