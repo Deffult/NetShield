@@ -41,14 +41,16 @@ The API process never opens a raw socket. `LiveCaptureManager` starts `capture_h
 
 A dependency-free single-page app in `frontend/` (no build step): `js/main.js` (router, capture-scope selector, theme), `js/api.js`, `js/ui.js` (DOM helpers that only use `textContent`), `js/charts.js` and `js/topology.js` (hand-written SVG), and one module per page in `js/pages/`. Pages render off-screen and are swapped in when ready.
 
-## Deviations from the original stack request (and why)
+## Technology choices and implementation trade-offs
+
+The original stack request could not be implemented as specified because the requested packages were unavailable in the build environment, and package installation was not possible. The following alternatives were used instead:
 
 | Requested | Used | Reason |
 |---|---|---|
-| FastAPI | Starlette + pydantic | A lightweight ASGI architecture with explicit request validation and routing. |
-| SQLAlchemy | stdlib `sqlite3` with an explicit schema | Direct SQLite integration with explicit schema and transaction management. |
-| Scapy | Own pcap/pcapng reader and protocol parser | A bounded, purpose-built parser tailored to the project's supported protocols. |
-| React, Vite, TypeScript, Cytoscape.js, Recharts | Vanilla ES modules, SVG | A dependency-free frontend with direct control over rendering and visualization. |
-| React Testing Library, ESLint, Prettier, Ruff | Playwright browser tests; `node --check`; mypy | Testing and static-analysis tools aligned with the implemented stack. |
+| FastAPI | Starlette + pydantic | FastAPI was unavailable, and installing it was not possible in the build environment. |
+| SQLAlchemy | stdlib `sqlite3` with an explicit schema | SQLAlchemy was unavailable, and installing it was not possible in the build environment. |
+| Scapy | Own pcap/pcapng reader and protocol parser | Scapy was unavailable, and installing it was not possible in the build environment. The custom parser also keeps parsing bounded and testable. |
+| React, Vite, TypeScript, Cytoscape.js, Recharts | Vanilla ES modules, SVG | The requested frontend packages were unavailable, and installing them was not possible in the build environment. |
+| React Testing Library, ESLint, Prettier, Ruff | Playwright browser tests; `node --check`; mypy | The requested tooling was unavailable, and installing it was not possible in the build environment. |
 
-Each deviation is documented transparently, including the implementation choices and their rationale.
+These choices document the constraints under which the project was built; they do not imply that the alternatives are functionally equivalent to every requested package.
