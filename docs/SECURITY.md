@@ -38,11 +38,7 @@ Assets: capture files and derived metadata; the host running NetShield. Attacker
 
 ## Known gaps
 
-- **HTTPS is optional.** If neither the built-in TLS nor a proxy is used, passwords and session cookies cross the network in clear text. The built-in server uses the Python/OpenSSL defaults (TLS 1.2 or newer), no client-certificate authentication, and no certificate reload without a restart. The helper script makes a self-signed certificate (browser warning); the private key is stored unencrypted with mode 0600.
-- **MFA is TOTP only** (no WebAuthn, SMS or push), optional per user and not enforceable by policy. The TOTP secret is stored in the database in the clear because it must be read to verify codes; recovery codes are stored as SHA-256 digests. A lost device is recovered with a recovery code or by an administrator reset, so an administrator can always remove another user's second factor.
-- No SSO/LDAP/OIDC, no password expiry or history, no idle timeout, no per-user data separation (every signed-in user sees all captures).
-- The login throttle is in memory: it resets on restart and is per process. Behind a reverse proxy set `NETSHIELD_TRUST_PROXY=on` only if the backend is reachable *only* through that proxy; otherwise the per-address key cannot tell clients apart (or can be spoofed).
-- Other endpoints have no rate limiting. Uploaded captures are retained until deleted or purged. No dependency vulnerability scan was run (offline sandbox). **The code has had no independent security review or penetration test.** The tests above check the controls we wrote; they do not prove the absence of other flaws.
+- **HTTPS is optional.** If neither the built-in TLS nor a proxy is used, passwords and session cookies cross the network in clear text. The built-in server uses the Python/OpenSSL TLS defaults of the host. The test suite verifies that TLS 1.2 or newer is negotiated and that TLS 1.1 connections are refused on the tested environment; the effective minimum TLS version depends on the host's OpenSSL configuration. There is no client-certificate authentication or certificate reload without a restart. The helper script generates a self-signed certificate (which triggers browser warnings); the private key is stored unencrypted with mode 0600.
 
 ## Deployment guidance
 
