@@ -1,3 +1,4 @@
+
 """Parsers for alerts exported by other detectors: Suricata ``eve.json`` and Zeek ``notice.log`` / ``intel.log``.
 
 NetShield does not re-run those tools. It reads their *output* (text, JSON lines or Zeek TSV), keeps the fields it needs and
@@ -50,12 +51,24 @@ def _port(v: Any) -> int | None:
 def _suri_ts(s: Any) -> float | None:
     if not isinstance(s, str):
         return None
+
+    t = s.strip()
+
+    if t.endswith("Z"):
+        t = t[:-1] + "+00:00"
+
+    # Python 3.10 requires a colon in UTC offsets (e.g. +00:00).
+    if len(t) >= 5 and t[-5] in "+-" and t[-4:].isdigit():
+        t = t[:-2] + ":" + t[-2:]
+
     try:
-        d = dt.datetime.fromisoformat(s)
+        d = dt.datetime.fromisoformat(t)
     except ValueError:
         return None
-    if d.tzinfo is None:  # Suricata writes an offset; a naive time is ambiguous, so treat it as UTC and say nothing more
+
+    if d.tzinfo is None:
         d = d.replace(tzinfo=dt.timezone.utc)
+
     return d.timestamp()
 
 
