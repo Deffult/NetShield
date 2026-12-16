@@ -27,7 +27,7 @@ export async function findingDrawer(id) {
       h("section", {}, h("h3", {}, "Measured values"), kv(Object.entries(f.evidence.metrics || {}).map(([k, v]) => [k, typeof v === "object" ? mono(JSON.stringify(v)) : String(v)]))),
       h("section", {}, h("h3", {}, "How the scores were computed"), breakdownTable(f.score_breakdown.risk, "Risk"), breakdownTable(f.score_breakdown.confidence, "Confidence"), h("p", { class: "hint" }, f.score_breakdown.note || "Scores are heuristic, not calibrated probabilities.")),
       h("section", {}, h("h3", {}, "MITRE ATT&CK"), mitreChips(f.mitre), h("p", { class: "hint" }, "Consistent with, not proof of, the technique.")),
-      f.rule ? h("section", {}, h("h3", {}, `About ${f.rule.id}`), h("p", {}, f.rule.description), h("p", { class: "hint" }, `Limitations: ${f.rule.limitations}`)) : null,
+      f.rule ? h("section", {}, h("h3", {}, `About ${f.rule_id}`), h("p", {}, f.rule.description), h("p", { class: "hint" }, `Limitations: ${f.rule.limitations}`)) : null,
       h("p", {}, h("a", { href: `#/traffic?ip=${encodeURIComponent(f.src_ip)}&capture_id=${f.capture_id}&tab=flows` }, "View this source's flows →")));
   } catch (e) { clear(dr.body).append(errorBox(e)); }
 }

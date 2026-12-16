@@ -1,3 +1,4 @@
+
 """System, dashboard overview, topology, settings, baselines, audit log, OpenAPI."""
 from __future__ import annotations
 
@@ -54,9 +55,16 @@ def _scope(request: Request) -> tuple[str, list[Any]]:
 def overview(request: Request) -> dict[str, Any]:
     db = services(request).db
     w, p = _scope(request)
-    caps = db.query(f"SELECT id, name, packets_parsed, status FROM capture_sessions WHERE {w} AND status='analyzed' ORDER BY id DESC", p)
     cap_w = w.replace("capture_id", "id") if w.startswith("capture_id") else w
-    totals = db.one(f"SELECT COALESCE(SUM(packets_parsed),0) AS packets, COUNT(*) AS captures FROM capture_sessions WHERE {cap_w} AND status='analyzed'", p)
+
+    caps = db.query(
+        f"SELECT id, name, packets_parsed, status FROM capture_sessions WHERE {cap_w} AND status='analyzed' ORDER BY id DESC",
+        p,
+    )
+    totals = db.one(
+        f"SELECT COALESCE(SUM(packets_parsed),0) AS packets, COUNT(*) AS captures FROM capture_sessions WHERE {cap_w} AND status='analyzed'",
+        p,
+    )
     active_f = db.scalar(f"SELECT COUNT(*) FROM findings WHERE {w} AND (incident_id IS NULL OR incident_id IN (SELECT id FROM incidents WHERE status IN ('new','investigating')))", p)
     trend_cap = caps[0]["id"] if caps else None
     traffic, protos = [], []
