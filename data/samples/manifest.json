@@ -336,5 +336,61 @@
     "attack_start": 0,
     "packets": 6105,
     "seed": 1
+  },
+  "19_tls_fingerprints": {
+    "description": "Five hosts share two browser-like TLS fingerprints; host .15 uses a fingerprint nobody else uses (a script or tool).",
+    "malicious": {
+      "192.168.1.15": [
+        "NS-R011"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.14"
+    ],
+    "attack_start": 1700000020.0,
+    "packets": 6003,
+    "seed": 1
+  },
+  "20_benign_tls_shared": {
+    "description": "Six hosts, two fingerprints, each used by three hosts: nothing stands out.",
+    "malicious": {},
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.12",
+      "192.168.1.13",
+      "192.168.1.14",
+      "192.168.1.15"
+    ],
+    "attack_start": 0,
+    "packets": 6003,
+    "seed": 1
+  },
+  "21_tls_sni_ioc": {
+    "description": "Host .12 connects over TLS to a listed domain with no DNS query in the capture; only the TLS server name reveals it.",
+    "malicious": {
+      "192.168.1.12": [
+        "NS-R010"
+      ]
+    },
+    "benign_devices": [
+      "192.168.1.10",
+      "192.168.1.11",
+      "192.168.1.13",
+      "192.168.1.14",
+      "192.168.1.15"
+    ],
+    "attack_start": 1700000150.0,
+    "packets": 5751,
+    "seed": 1,
+    "iocs": {
+      "domain": {
+        "update-check.badcdn.test": "test indicator (reserved .test domain)"
+      }
+    }
   }
 }

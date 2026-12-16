@@ -1,6 +1,6 @@
 import { get, patch, post } from "../api.js";
 import { h, clear, loading, errorBox, emptyState, toast, fmtNum, fmtBytes, fmtTs, fmtScore, sevBadge, statusBadge, dataTable, pager, field, select, kv, mono, scoreMeter, SEVERITIES } from "../ui.js";
-import { indicatorList, breakdownTable, findingDrawer } from "./detection.js";
+import { indicatorList, breakdownTable, findingDrawer, mitreChips } from "./detection.js";
 import { navigate } from "../main.js";
 import { can, session, readOnlyNote } from "../auth.js";
 
@@ -45,7 +45,7 @@ async function detail(ctx, id) {
     box.append(h("div", { class: "grid g2" },
       h("section", { class: "card", style: { gridColumn: "1 / -1" } }, h("h2", {}, "Scores"), h("div", { class: "grid g2" }, scoreMeter("Risk", i.risk_score, "risk"), scoreMeter("Confidence", i.confidence_score, "conf")),
         h("p", { class: "hint" }, i.score_breakdown.note || "Heuristic scores, not calibrated probabilities."), h("div", { class: "grid g2" }, breakdownTable(i.score_breakdown.risk, "How risk was computed"), breakdownTable(i.score_breakdown.confidence, "How confidence was computed"))),
-      h("section", { class: "card" }, h("h2", {}, "Overview"), kv([["Sources", mono(i.src_ips.join(", "))], ["Destinations", mono(i.dst_ips.slice(0, 12).join(", ") + (i.dst_ips.length > 12 ? ` … +${i.dst_ips.length - 12}` : "")) || "–"], ["First seen (UTC)", fmtTs(i.first_seen, true)], ["Last seen (UTC)", fmtTs(i.last_seen, true)], ["Capture", `#${i.capture_id}`], ["Findings", fmtNum(i.evidence.findings.length)]]),
+      h("section", { class: "card" }, h("h2", {}, "Overview"), kv([["Sources", mono(i.src_ips.join(", "))], ["Destinations", mono(i.dst_ips.slice(0, 12).join(", ") + (i.dst_ips.length > 12 ? ` … +${i.dst_ips.length - 12}` : "")) || "–"], ["First seen (UTC)", fmtTs(i.first_seen, true)], ["Last seen (UTC)", fmtTs(i.last_seen, true)], ["Capture", `#${i.capture_id}`], ["Findings", fmtNum(i.evidence.findings.length)], ["MITRE ATT&CK", mitreChips(i.mitre)]]),
         h("h3", { style: { marginTop: "14px" } }, "Suggested next steps"), h("ul", {}, i.recommendations.map((r) => h("li", {}, r))), h("p", { class: "hint" }, "These are suggestions for an analyst. NetShield takes no automatic action and changes no firewall or router settings.")),
       h("section", { class: "card" }, h("h2", {}, "Timeline (UTC)"), i.timeline.length ? h("ol", { class: "timeline" }, i.timeline.map((t) => h("li", { class: `t-${t.type}` }, h("div", { class: "mono" }, fmtTs(t.ts, true)), h("div", {}, t.text), t.rule_id ? h("span", { class: "hint" }, t.rule_id) : null))) : h("p", { class: "muted" }, "No timeline events.")),
       h("section", { class: "card" }, h("h2", {}, "Related devices"), i.devices.length ? h("div", { class: "table-wrap" }, h("table", { class: "table" }, h("thead", {}, h("tr", {}, ["IP", "Scope", "MAC", "Out", "In"].map((x) => h("th", { scope: "col" }, x)))), h("tbody", {}, i.devices.map((d) => h("tr", {}, h("td", {}, h("a", { href: `#/traffic?ip=${encodeURIComponent(d.ip)}&capture_id=${d.capture_id}&tab=flows` }, d.ip)), h("td", {}, d.scope), h("td", {}, mono(d.mac || "–")), h("td", { class: "num" }, fmtBytes(d.bytes_out)), h("td", { class: "num" }, fmtBytes(d.bytes_in))))))) : h("p", { class: "muted" }, "No device records."))));

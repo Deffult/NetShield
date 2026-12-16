@@ -221,3 +221,45 @@ def test_admin_can_disable_a_user_and_that_user_is_signed_out(pg, admin):
     pg.locator("tr:has-text('admin') button:has-text('Disable')").click()  # the last admin cannot be disabled
     pg.wait_for_selector(".toast-error")
     pg.shot("Last administrator protected", "The server refuses to disable the only administrator, and the UI shows why.")
+
+
+def test_user_enrols_two_step_verification_in_settings_and_must_use_it_to_sign_in(pg, admin):
+    """Enrol from Settings with the shown key, save recovery codes, sign out, then sign in: the code field appears and a code is required."""
+    import re
+    import time
+
+    from app.core import totp
+    make_user(admin, "mfa_ui", "analyst")
+    pw = "Another-Passw0rd!-changed"
+    open_app(pg)
+    sign_in(pg, "mfa_ui", pw)
+    pg.wait_for_selector("#nav a")
+    go(pg, "settings")
+    pg.wait_for_selector("#mfa-start")
+    pg.shot("Settings: two-step verification off", "Optional per user; nothing is required until the user turns it on.", target=pg.locator("#mfa-card"))
+    pg.click("#mfa-start")
+    pg.wait_for_selector("#mfa-secret")
+    secret = pg.inner_text("#mfa-secret").strip()
+    assert re.fullmatch(r"[A-Z2-7]{32}", secret), secret
+    pg.shot("Enrolment: key shown as text", "The key is shown once as text and as an otpauth link; no QR image and no third-party code is used.", target=pg.locator("#mfa-card"))
+    pg.fill("#mfa-code", "000000")
+    pg.click("#mfa-confirm")
+    wait_until(lambda: "not valid" in pg.inner_text("#mfa-card"), 10, "wrong code is rejected")
+    pg.fill("#mfa-code", totp.code_at(secret, int(time.time() // 30)))
+    pg.click("#mfa-confirm")
+    pg.wait_for_selector("#mfa-codes")
+    codes = pg.inner_text("#mfa-codes").split()
+    assert len(codes) == 8 and all(re.fullmatch(r"[0-9a-f]{4}-[0-9a-f]{4}", c) for c in codes), codes
+    pg.shot("Recovery codes shown once", "Eight single-use codes; they are not displayed again.", target=pg.locator("#mfa-card"))
+    pg.click("#mfa-done")
+    pg.wait_for_selector("#mfa-off")
+
+    pg.click("#signout")
+    pg.wait_for_selector("#login-user")
+    sign_in(pg, "mfa_ui", pw)
+    pg.wait_for_selector("#login-otp:visible")
+    pg.shot("Sign-in asks for the code", "The password was correct; a verification code is now required before a session exists.")
+    pg.fill("#login-otp", totp.code_at(secret, int(time.time() // 30) + 1))
+    pg.click(".auth-form button[type=submit]")
+    pg.wait_for_selector("#nav a")
+    pg.shot("Signed in with two-step verification", "Sign-in completed after the code was accepted.")

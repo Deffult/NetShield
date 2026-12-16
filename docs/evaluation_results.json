@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-13 15:34:51 UTC",
+  "generated_at": "2026-12-15 20:47:05 UTC",
   "environment": {
     "python": "3.13.18",
-    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v1782-x86_64-with-glibc2.39",
     "cpu_count": 2,
     "machine": "x86_64"
   },
@@ -39,7 +39,10 @@
       "entropy_threshold": 3.3,
       "min_entropy_label_length": 16,
       "min_entropy_share": 0.5,
-      "min_indicators": 2
+      "min_indicators": 2,
+      "slow_enabled": true,
+      "slow_window_seconds": 1800.0,
+      "slow_min_unique_subdomains": 60
     },
     "NS-R004": {
       "min_connections": 8,
@@ -49,6 +52,11 @@
       "regular_tolerance": 0.2,
       "min_regular_fraction": 0.8,
       "max_size_cv": 0.25,
+      "jitter_enabled": true,
+      "jitter_min_connections": 20,
+      "jitter_band": 0.5,
+      "jitter_min_fraction": 0.9,
+      "jitter_max_robust_cv": 0.4,
       "benign_ports": [
         53,
         67,
@@ -88,7 +96,13 @@
       "min_out_in_ratio": 8.0,
       "session_gap_seconds": 300.0,
       "min_duration_seconds": 10.0,
-      "allow_destinations": []
+      "allow_destinations": [],
+      "agg_enabled": true,
+      "agg_window_seconds": 1800.0,
+      "agg_min_destinations": 3,
+      "agg_min_total_bytes": 25000000,
+      "agg_min_dest_bytes": 1000000,
+      "allow_sources": []
     },
     "NS-R008": {
       "ports": [
@@ -110,7 +124,10 @@
       "max_session_seconds": 10.0,
       "min_short_ratio": 0.8,
       "min_completed_ratio": 0.6,
-      "allow_sources": []
+      "allow_sources": [],
+      "slow_enabled": true,
+      "slow_window_seconds": 1800.0,
+      "slow_min": 30
     },
     "NS-R009": {
       "ports": [
@@ -127,10 +144,28 @@
       "min_hosts": 5,
       "min_completed_ratio": 0.6,
       "min_services": 1,
-      "allow_sources": []
+      "allow_sources": [],
+      "slow_enabled": true,
+      "slow_window_seconds": 3600.0,
+      "slow_min": 6
     },
     "NS-R010": {
       "ignore_unanswered_connections": false
+    },
+    "NS-R011": {
+      "known_bad_ja3": [],
+      "rare_enabled": true,
+      "rare_min_devices": 5,
+      "rare_min_handshakes": 5,
+      "rare_max_devices": 1
+    },
+    "NS-X001": {
+      "ignore_signatures": [],
+      "min_alerts": 1
+    },
+    "NS-X002": {
+      "ignore_signatures": [],
+      "min_alerts": 1
     },
     "NS-B001": {
       "z_threshold": 6.0,
@@ -144,38 +179,38 @@
   },
   "evaluation": {
     "seeds": [
-      601,
-      602,
-      603,
-      604,
-      605,
-      606,
-      607,
-      608,
-      609,
-      610,
-      611,
-      612,
-      613,
-      614,
-      615,
-      616,
-      617,
-      618,
-      619,
-      620
+      701,
+      702,
+      703,
+      704,
+      705,
+      706,
+      707,
+      708,
+      709,
+      710,
+      711,
+      712,
+      713,
+      714,
+      715,
+      716,
+      717,
+      718,
+      719,
+      720
     ],
-    "scenarios": 18,
-    "runs": 360,
+    "scenarios": 21,
+    "runs": 420,
     "device_level": {
-      "tp": 320,
-      "fp": 1,
+      "tp": 360,
+      "fp": 2,
       "fn": 0,
-      "tn": 2539,
-      "precision": 0.9968847352024922,
+      "tn": 2918,
+      "precision": 0.994475138121547,
       "recall": 1.0,
-      "f1": 0.9984399375975038,
-      "false_positive_rate": 0.0003937007874015748
+      "f1": 0.9972299168975068,
+      "false_positive_rate": 0.0006849315068493151
     },
     "per_rule_recall": {
       "NS-R001": {
@@ -224,6 +259,11 @@
         "recall": 1.0
       },
       "NS-R010": {
+        "detected": 40,
+        "expected": 40,
+        "recall": 1.0
+      },
+      "NS-R011": {
         "detected": 20,
         "expected": 20,
         "recall": 1.0
@@ -273,11 +313,11 @@
       "05_beacon": {
         "runs": 20,
         "tp": 20,
-        "fp": 1,
+        "fp": 0,
         "fn": 0,
-        "tn": 119,
-        "findings": 21,
-        "incidents": 21,
+        "tn": 120,
+        "findings": 20,
+        "incidents": 20,
         "errors": 0
       },
       "06_arp_spoof": {
@@ -313,11 +353,11 @@
       "09_benign_high_volume": {
         "runs": 20,
         "tp": 0,
-        "fp": 0,
+        "fp": 2,
         "fn": 0,
-        "tn": 140,
-        "findings": 0,
-        "incidents": 0,
+        "tn": 138,
+        "findings": 2,
+        "incidents": 2,
         "errors": 0
       },
       "10_mixed": {
@@ -326,7 +366,7 @@
         "fp": 0,
         "fn": 0,
         "tn": 80,
-        "findings": 161,
+        "findings": 160,
         "incidents": 80,
         "errors": 0
       },
@@ -336,7 +376,7 @@
         "fp": 0,
         "fn": 0,
         "tn": 120,
-        "findings": 20,
+        "findings": 21,
         "incidents": 20,
         "errors": 0
       },
@@ -409,15 +449,53 @@
         "findings": 0,
         "incidents": 0,
         "errors": 0
+      },
+      "19_tls_fingerprints": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "tn": 120,
+        "findings": 20,
+        "incidents": 20,
+        "errors": 0
+      },
+      "20_benign_tls_shared": {
+        "runs": 20,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "tn": 140,
+        "findings": 0,
+        "incidents": 0,
+        "errors": 0
+      },
+      "21_tls_sni_ioc": {
+        "runs": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "tn": 120,
+        "findings": 20,
+        "incidents": 20,
+        "errors": 0
       }
     },
     "false_positives": [
       {
-        "scenario": "05_beacon",
-        "seed": 616,
-        "device": "192.168.1.15",
+        "scenario": "09_benign_high_volume",
+        "seed": 709,
+        "device": "192.168.1.12",
         "rules": [
-          "NS-R004"
+          "NS-R006"
+        ]
+      },
+      {
+        "scenario": "09_benign_high_volume",
+        "seed": 719,
+        "device": "192.168.1.12",
+        "rules": [
+          "NS-R006"
         ]
       }
     ],
@@ -440,8 +518,8 @@
         "n": 20
       },
       "NS-R003": {
-        "median": 107.62452697753906,
-        "min": -19.93082094192505,
+        "median": 108.21727311611176,
+        "min": -19.782246112823486,
         "max": 240.0,
         "n": 40
       },
@@ -482,18 +560,24 @@
         "n": 20
       },
       "NS-R010": {
-        "median": 0.0,
+        "median": 2.52241051197052,
         "min": 0.0,
-        "max": 0.0,
+        "max": 5.076662063598633,
+        "n": 40
+      },
+      "NS-R011": {
+        "median": 15.056742072105408,
+        "min": 15.035423994064331,
+        "max": 15.077094078063965,
         "n": 20
       }
     },
     "throughput": {
-      "packets": 4171950,
-      "bytes": 2389677430,
-      "wall_seconds": 61.956,
-      "packets_per_second": 67338,
-      "megabytes_per_second": 38.57
+      "packets": 4485535,
+      "bytes": 2476548862,
+      "wall_seconds": 70.673,
+      "packets_per_second": 63469,
+      "megabytes_per_second": 35.04
     }
   },
   "scale_test_instrumented": {
@@ -501,17 +585,17 @@
     "file_mb": 270.0,
     "flows": 20000,
     "findings": 0,
-    "instrumented_seconds_total": 121.66,
-    "instrumented_seconds_pipeline": 70.05,
-    "tracemalloc_peak_mb": 103.7,
-    "process_max_rss_mb": 314.8,
+    "instrumented_seconds_total": 124.34,
+    "instrumented_seconds_pipeline": 70.99,
+    "tracemalloc_peak_mb": 103.6,
+    "process_max_rss_mb": 314.6,
     "note": "timing here includes tracemalloc overhead; see throughput in the scenario run for un-instrumented speed"
   },
   "scale_test_plain": {
     "packets": 1000000,
-    "pipeline_seconds": 13.31,
-    "detection_seconds": 8.27,
-    "packets_per_second": 46328
+    "pipeline_seconds": 14.85,
+    "detection_seconds": 8.17,
+    "packets_per_second": 43433
   },
   "evasion_probes": {
     "slow_port_scan": {
@@ -539,16 +623,20 @@
       "expected_rules": [
         "NS-R004"
       ],
-      "detected_expected_rule_for_actor": false,
-      "all_findings": []
+      "detected_expected_rule_for_actor": true,
+      "all_findings": [
+        "192.168.1.11:NS-R004"
+      ]
     },
     "slow_dns_exfil": {
       "expected_actor": "192.168.1.12",
       "expected_rules": [
         "NS-R003"
       ],
-      "detected_expected_rule_for_actor": false,
-      "all_findings": []
+      "detected_expected_rule_for_actor": true,
+      "all_findings": [
+        "192.168.1.12:NS-R003"
+      ]
     },
     "single_flow_upload_exfil": {
       "expected_actor": "192.168.1.10",
@@ -574,17 +662,20 @@
       "expected_rules": [
         "NS-R007"
       ],
-      "detected_expected_rule_for_actor": false,
-      "all_findings": []
+      "detected_expected_rule_for_actor": true,
+      "all_findings": [
+        "192.168.1.10:NS-R007"
+      ]
     },
     "slow_brute_force": {
       "expected_actor": "192.168.1.14",
       "expected_rules": [
         "NS-R008"
       ],
-      "detected_expected_rule_for_actor": false,
+      "detected_expected_rule_for_actor": true,
       "all_findings": [
-        "192.168.1.14:NS-R004"
+        "192.168.1.14:NS-R004",
+        "192.168.1.14:NS-R008"
       ]
     },
     "slow_lateral_movement": {
@@ -592,8 +683,10 @@
       "expected_rules": [
         "NS-R009"
       ],
-      "detected_expected_rule_for_actor": false,
-      "all_findings": []
+      "detected_expected_rule_for_actor": true,
+      "all_findings": [
+        "192.168.1.15:NS-R009"
+      ]
     }
   }
 }

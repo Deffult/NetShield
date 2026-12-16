@@ -73,6 +73,12 @@ export async function render(ctx) {
       h("label", { class: "row" }, auth, h("span", {}, "I am authorized to monitor traffic on this interface.")), h("div", {}, startBtn)),
       h("p", { class: "hint" }, "Packets are truncated after the transport header (no payloads stored), then analyzed after you stop. NetShield never changes firewall rules or blocks traffic."));
   }
+  function rollingText(r) {
+    if (!r || !r.interval_seconds) return "off";
+    if (r.error) return `last run failed: ${r.error}`;
+    if (!r.runs) return `every ${r.interval_seconds} s (waiting for first run)`;
+    return `run ${r.runs}, ${fmtNum(r.incidents)} incident(s), ${fmtNum(r.findings)} finding(s) so far (interim; final analysis follows the stop)`;
+  }
   function renderActive(id) {
     clear(live).append(h("h2", {}, "Live capture running"));
     const stats = h("div", {});
@@ -83,7 +89,7 @@ export async function render(ctx) {
         const c = await get(`/captures/${id}`);
         if (c.status !== "capturing") { stopLive(); changed(); await renderLive(); await loadList(); return; }
         const s = c.live || {};
-        clear(stats).append(kv([["Capture", `#${id} on ${c.interface}`], ["Filter", c.capture_filter || "none"], ["State", s.state], ["Packets kept", fmtNum(s.packets)], ["Packets seen", fmtNum(s.seen)], ["Bytes written", fmtBytes(s.bytes_written)], ["Kernel drops", fmtNum(s.dropped_by_kernel)], ["Elapsed", `${(s.elapsed || 0).toFixed(1)} s`], ["Privileges dropped", s.dropped_privileges ? "yes" : "no"]]));
+        clear(stats).append(kv([["Capture", `#${id} on ${c.interface}`], ["Filter", c.capture_filter || "none"], ["State", s.state], ["Packets kept", fmtNum(s.packets)], ["Packets seen", fmtNum(s.seen)], ["Bytes written", fmtBytes(s.bytes_written)], ["Kernel drops", fmtNum(s.dropped_by_kernel)], ["Elapsed", `${(s.elapsed || 0).toFixed(1)} s`], ["Privileges dropped", s.dropped_privileges ? "yes" : "no"], ["Interim analysis", rollingText(c.rolling)]]), c.rolling && c.rolling.runs ? h("div", { style: { marginTop: "8px" } }, h("button", { id: "roll-view", class: "btn btn-sm", onclick: () => { setScope(id); location.hash = "#/incidents"; } }, "View interim incidents")) : null);
       } catch (e) { clear(stats).append(errorBox(e)); stopLive(); }
     };
     tick(); stopLive(); liveTimer = setInterval(tick, 1000);
@@ -125,7 +131,39 @@ export async function render(ctx) {
       const re = (c.stats && c.stats.rule_errors) || {};
       if (Object.keys(re).length) dr.body.append(h("div", { class: "notice bad" }, h("strong", {}, "Detection rule errors"), kv(Object.entries(re))));
       if (s.live && Object.keys(s.live).length) dr.body.append(h("section", {}, h("h3", {}, "Live capture result"), kv([["Stop reason", s.live.stop_reason], ["Packets kept / seen", `${fmtNum(s.live.packets)} / ${fmtNum(s.live.seen)}`], ["Kernel drops", fmtNum(s.live.dropped_by_kernel)], ["Privileges dropped", s.live.dropped_privileges ? "yes" : "no"]])));
+      try { dr.body.append(await externalCard(id, c)); } catch (e) { dr.body.append(errorBox(e)); }
     } catch (e) { clear(dr.body).append(errorBox(e)); }
   }
   await loadList();
+
+  async function externalCard(id, c) {
+    const info = await get(`/captures/${id}/external-alerts`);
+    const sec = h("section", { id: "ext-card" }, h("h3", {}, "External detector alerts (Suricata / Zeek)"),
+      h("p", { class: "hint" }, "Import the alert output of another tool for this same traffic. Each alert becomes a finding that is scored and correlated with NetShield's own. NetShield does not re-check the other tool's verdict."));
+    if (info.sources.length) sec.append(kv(info.sources.map((x) => [x.source, `${fmtNum(x.n)} alerts, imported by ${x.imported_by || "–"}`])),
+      h("ul", {}, info.top_signatures.slice(0, 5).map((x) => h("li", {}, `${x.source}: ${x.signature} (${fmtNum(x.n)})`))));
+    else sec.append(h("p", { class: "muted" }, "Nothing imported."));
+    if (!can("analyst")) return sec.appendChild(readOnlyNote("analyst")) && sec;
+    if (c.first_ts == null) return sec.append(h("p", { class: "muted" }, "Analyze the capture first.")) || sec;
+    const file = h("input", { type: "file", id: "ext-file", accept: ".json,.log,.txt,.jsonl" });
+    const src = select([["auto", "Detect automatically"], ["suricata", "Suricata eve.json"], ["zeek", "Zeek notice.log / intel.log"]], "auto");
+    src.id = "ext-source";
+    const msg = h("div", { id: "ext-msg", role: "status" });
+    const go = h("button", { class: "btn", id: "ext-import", onclick: async () => {
+      const f = file.files[0];
+      if (!f) { toast("Choose a file first", "bad"); return; }
+      go.disabled = true;
+      try {
+        const r = await post(`/captures/${id}/external-alerts`, { text: await f.text(), source: src.value });
+        clear(msg).append(h("div", { class: "notice" }, `Imported ${fmtNum(r.accepted)} ${r.source} alert(s). ${r.rejected_outside_capture_window} outside the capture's time range, ${r.invalid_lines} unreadable lines, ${r.ignored_non_alert_events} non-alert events skipped. Re-analysis started.`));
+        changed();
+      } catch (e) { clear(msg).append(errorBox(e)); } finally { go.disabled = false; }
+    } }, "Import and re-analyze");
+    sec.append(h("div", { class: "form-row" }, field("Alert file (up to ~12 MB)", file), field("Format", src), go), msg);
+    if (can("admin") && info.sources.length) sec.append(h("button", { class: "btn btn-sm btn-danger", id: "ext-remove", onclick: async () => {
+      if (!(await confirmDialog("Remove imported alerts", "Remove all imported Suricata/Zeek alerts for this capture and re-analyze it?", "Remove", true))) return;
+      try { await del(`/captures/${id}/external-alerts`); toast("Removed; re-analysis started"); changed(); } catch (e) { toast(e.message, "bad"); }
+    } }, "Remove imported alerts"));
+    return sec;
+  }
 }

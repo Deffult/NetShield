@@ -24,14 +24,14 @@ a("- **There is no real-world dataset in this evaluation.** No claim is made abo
 a("- Near-perfect scores on the in-distribution scenarios mean the rules do what they were designed to do on these shapes. "
   "The *evasion probes* further down are the more informative part: they show where detection fails.")
 a("- Risk and confidence scores are heuristic and **not calibrated probabilities**.\n")
-a("This run was made after the last change to parsing, rules, scoring and correlation (rules NS-R007 to NS-R010, slow-scan passes and the ARP ownership rewrite). Later changes only touched documentation, the SIEM export and the UI.\n")
+a("This run was made after the last change to parsing, rules, scoring and correlation (including the v4 passes for split exfiltration, slow brute force / lateral movement, jittered beacons and low-rate DNS). Later changes only touched documentation and the UI.\n")
 a("## Method\n")
 a(f"- {ev['scenarios']} scenarios x {len(seeds)} seeds ({seeds[0]}-{seeds[-1]}) = {ev['runs']} captures, each analysed through the same pipeline as an upload.")
 a("- Ground truth is per device: a device is positive if the scenario made it malicious. A device is *flagged* if any finding or incident names it as the entity.")
 a("- Device-level counts: every internal device in every capture is one TP/FP/FN/TN sample, so TN is large by construction. Treat the false-positive *rate* with that in mind.\n")
 a("### Tuning history (disclosed)\n")
 a("These seeds were used during development and so are **not** held out any more: 1 (dev/tuning), 101 (test fixtures; an NS-B001 false positive seen there led me to raise its absolute floors), "
-  "201-220 (first full evaluation, run *before* the NS-B001 floor change and the NS-R004 interval-consistency gate), 301-306 and 401-430 (evasion probes and long benign captures; the NS-R004 chance-cluster false positive was found and fixed using these), 501-520 (second evaluation, before the v2 rules). "
+  "201-220 (first full evaluation, run *before* the NS-B001 floor change and the NS-R004 interval-consistency gate), 301-306 and 401-430 (evasion probes and long benign captures; the NS-R004 chance-cluster false positive was found and fixed using these), 501-520 (second evaluation, before the v2 rules), 601-620 (third evaluation; its misses were then used to design the v4 passes, so these seeds are no longer held out either). "
   f"Seeds {seeds[0]}-{seeds[-1]} were not used for any tuning, and this run was made after the last code change, but the generator and rules still share an author.\n")
 a("## Detection results (device level)\n")
 a("| Metric | Value |\n|---|---|")
@@ -72,15 +72,21 @@ a("""
 Interpretation (from inspecting the probe traffic, not only the table):
 
 - `slow_port_scan` and `slow_host_scan`: **detected by the slow pass** added after the first evaluation (30-minute window). This is a case where a documented gap was closed; it was verified with unit tests that also assert the old behaviour when the slow pass is disabled.
-- `jittered_beacon`, `slow_dns_exfil`: **missed**. Regularity or rate is kept below the fixed thresholds. Low-and-slow behaviour defeats these rules by design.
-- `single_flow_upload_exfil` (4.2 MB) and `split_exfil_many_destinations`: **missed**. NS-R007 needs about 20 MB to one destination, so small or split transfers evade it.
-- `slow_brute_force` and `slow_lateral_movement`: **missed** by NS-R008/NS-R009. The attempt rate is below the per-window thresholds. For `slow_brute_force`, only NS-R004 (beaconing) fired, which is not the intended detection.
+- `jittered_beacon`, `slow_dns_exfil`, `split_exfil_many_destinations`, `slow_brute_force`, `slow_lateral_movement`: **detected by the v4 passes** (jitter-tolerant NS-R004 gate, cumulative low-rate NS-R003 pass, NS-R007 aggregate pass over several destinations, NS-R008/NS-R009 slow windows). **Caveat: these passes were designed after seeing these exact probes, so detecting them proves the code does what it was written to do, not that it generalises to other evasion shapes.** The honest generalisation evidence is the false-positive count on unseen seeds above, and the unit tests that feed look-alike benign traffic (browsing-like intervals, one big upload plus browsing, readable DNS names, long SSH sessions) and assert it is not flagged. `slow_brute_force` additionally still fires NS-R004 because 15 s regular SSH connects are periodic.
+- `single_flow_upload_exfil` (4.2 MB): **still missed**. It is below the volume threshold and nothing else notices it. Not targeted: a lower threshold would flag ordinary uploads.
 - `arp_attacker_first`: a conflict is flagged, but the **gateway MAC is still named**. In this probe there are no requests, no solicited replies and no traffic from either MAC, so only the first-seen fallback applies. The rewritten rule now prefers solicited replies and then IP traffic sourced by the MAC, which fixes the common attacker-first case (covered by unit tests), and when only first-seen is available the finding carries an explicit "inverted" caveat and lower quality.
 """)
-a("## The one false positive\n")
-a("Scenario `05_beacon`, seed 616: a benign internal host (192.168.1.15) made 10 connections to one external HTTPS server about every 55 s (robust CV 0.143 against a 0.15 threshold; payload-size regularity and destination rarity did not fire). NS-R004 flagged it. This is the known limit of timing-only beacon detection: benign pollers look the same, and the finding text says so. I did not retune the threshold on this seed, since that would remove it from the held-out set.\n")
+a("## False positives in this run\n")
+fps = ev["false_positives"]
+if not fps:
+    a("None in this run.\n")
+else:
+    a("| Scenario | Seed | Device | Rule(s) |\n|---|---|---|---|")
+    for x in fps:
+        a(f"| {x['scenario']} | {x['seed']} | {x['device']} | {', '.join(x['rules'])} |")
+    a("\nThese are listed as found, not tuned away. If a rule named here was not changed in v4 (NS-R006 volume anomaly on `09_benign_high_volume`), the false positive is a pre-existing sensitivity that earlier seed ranges happened not to hit. The synthetic benign-high-volume traffic is deliberately a hard case for volume rules, and the finding text states that heavy benign transfers look the same. Earlier runs on other seeds produced a different single false positive (NS-R004 on `05_beacon`, seed 616), so the false-positive figure moves between seed ranges: read it as roughly 0-2 per 20 seeds on this generator, not as a guarantee.\n")
 a("## Reproduce\n")
-a("```\ncd backend\npython -m app.evaluation.evaluate --seeds 601-620 --out ../docs/evaluation_results.json\npython ../scripts/make_evaluation_md.py\n```\n")
+a("```\ncd backend\npython -m app.evaluation.evaluate --seeds 701-720 --out ../docs/evaluation_results.json\npython ../scripts/make_evaluation_md.py\n```\n")
 a("Running with different seeds will give different counts. The 1M-packet scale test dominates the runtime (about two to three minutes here).\n")
 (root / "docs" / "EVALUATION.md").write_text("\n".join(L))
 print("wrote docs/EVALUATION.md", len("\n".join(L)), "bytes")

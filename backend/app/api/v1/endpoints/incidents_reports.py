@@ -10,6 +10,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse
 
 from ....database.db import loads
+from ....detection.mitre import merge
 from ....investigation.evidence import incident_evidence
 from ....reporting.html_report import render_html
 from ....reporting.json_report import build_report
@@ -59,6 +60,7 @@ def get_incident(request: Request) -> dict[str, Any]:
         raise not_found("incident")
     d = _incident(r)
     d["evidence"] = incident_evidence(db, iid)
+    d["mitre"] = merge([f["mitre"] for f in d["evidence"]["findings"]])
     d["notes"] = [dict(n) for n in db.query("SELECT * FROM investigation_notes WHERE incident_id=? ORDER BY id", (iid,))]
     history = []
     for a in db.query("SELECT ts, detail FROM audit_logs WHERE action='incident.update' AND target=? ORDER BY id", (f"incident:{iid}",)):

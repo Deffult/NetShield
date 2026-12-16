@@ -22,7 +22,7 @@ Open <http://127.0.0.1:8000>. **Sign-in is on by default.** On first start NetSh
 - if `NETSHIELD_ADMIN_PASSWORD` is set (10+ characters) that is the password; otherwise a random one is generated, printed once in the server log and written to `<data dir>/initial_admin_password.txt` (mode 0600);
 - either way, the admin must choose a new password at first sign-in. Delete the file afterwards.
 
-Create named accounts in **Settings -> Users and roles** (viewer / analyst / admin). For anything beyond one machine, serve NetShield over HTTPS and set `NETSHIELD_COOKIE_SECURE=on` (see [SECURITY](SECURITY.md)). `NETSHIELD_AUTH=off` exists for a single-user laptop and is refused on non-loopback addresses.
+Create named accounts in **Settings -> Users and roles** (viewer / analyst / admin). For anything beyond one machine, serve NetShield over HTTPS: built in with `NETSHIELD_TLS_CERT` and `NETSHIELD_TLS_KEY` (a lab certificate: `scripts/make_self_signed_cert.sh host-or-ip ...`), or behind a proxy with `NETSHIELD_COOKIE_SECURE=on` (see [SECURITY](SECURITY.md)). Each user can turn on two-step verification in Settings. `NETSHIELD_AUTH=off` exists for a single-user laptop and is refused on non-loopback addresses.
 
 Data is stored under `NETSHIELD_DATA_DIR` (default `./data` relative to where you start it; `make run` uses `data/runtime`).
 

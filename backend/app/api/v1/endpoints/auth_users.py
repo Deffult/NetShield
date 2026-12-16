@@ -15,6 +15,16 @@ from ..common import SESSION_COOKIE, ApiError, route, services
 class LoginBody(BaseModel):
     username: str = Field(min_length=1, max_length=80)
     password: str = Field(min_length=1, max_length=200)
+    otp: str = Field(default="", max_length=20)  # authenticator code or recovery code, required once MFA is enabled
+
+
+class CodeBody(BaseModel):
+    code: str = Field(min_length=1, max_length=20)
+
+
+class MfaDisableBody(BaseModel):
+    password: str = Field(min_length=1, max_length=200)
+    code: str = Field(min_length=1, max_length=20)
 
 
 class PasswordBody(BaseModel):
@@ -54,7 +64,11 @@ def _client(request: Request) -> str:
 
 def _me(request: Request) -> dict[str, Any]:
     u = request.state.user
-    return {"username": u.username, "role": u.role, "must_change": u.must_change, "auth_enabled": services(request).settings.auth_enabled}
+    svc = services(request)
+    out = {"username": u.username, "role": u.role, "must_change": u.must_change, "auth_enabled": svc.settings.auth_enabled}
+    if svc.settings.auth_enabled:
+        out["mfa_enabled"] = svc.auth.mfa_status(u)["enabled"]
+    return out
 
 
 @route("POST", "/auth/login", "Sign in (sets an HttpOnly session cookie and returns a bearer token for API clients)", "Auth", LoginBody, public=True)
@@ -63,14 +77,14 @@ def login(request: Request, body: LoginBody) -> JSONResponse:
     if not svc.settings.auth_enabled:
         raise ApiError(409, "auth_disabled", "authentication is disabled on this server")
     try:
-        user, token = svc.auth.login(body.username, body.password, _client(request))
+        user, token = svc.auth.login(body.username, body.password, _client(request), body.otp)
     except AuthError as e:
         r = JSONResponse({"error": {"code": e.code, "message": e.message, "details": None}}, status_code=e.status)
         if e.retry_after:
             r.headers["Retry-After"] = str(e.retry_after)
         return r
     r = JSONResponse({"username": user.username, "role": user.role, "must_change": user.must_change, "auth_enabled": True, "token": token, "expires_in": svc.settings.session_hours * 3600})
-    r.set_cookie(SESSION_COOKIE, token, max_age=svc.settings.session_hours * 3600, httponly=True, samesite="strict", secure=svc.settings.cookie_secure, path="/")
+    r.set_cookie(SESSION_COOKIE, token, max_age=svc.settings.session_hours * 3600, httponly=True, samesite="strict", secure=svc.settings.secure_cookies, path="/")
     return r
 
 
@@ -133,3 +147,43 @@ def delete_user(request: Request) -> dict[str, Any]:
     except AuthError as e:
         raise ApiError(e.status, e.code, e.message) from None
     return {"deleted": True}
+
+
+def _mfa(request: Request, fn: Any, *a: Any) -> Any:
+    svc = services(request)
+    if not svc.settings.auth_enabled:
+        raise ApiError(409, "auth_disabled", "authentication is disabled on this server")
+    try:
+        return fn(request.state.user, *a)
+    except AuthError as e:
+        raise ApiError(e.status, e.code, e.message) from None
+
+
+@route("GET", "/auth/mfa", "Whether MFA is enabled for the current user and how many recovery codes remain", "Auth", role="viewer")
+def mfa_status(request: Request) -> dict[str, Any]:
+    return _mfa(request, services(request).auth.mfa_status)  # type: ignore[no-any-return]
+
+
+@route("POST", "/auth/mfa/setup", "Start TOTP enrolment: returns the secret and an otpauth:// URI (not active until confirmed)", "Auth", role="viewer")
+def mfa_setup(request: Request) -> dict[str, Any]:
+    return _mfa(request, services(request).auth.mfa_setup)  # type: ignore[no-any-return]
+
+
+@route("POST", "/auth/mfa/enable", "Confirm enrolment with a code; returns single-use recovery codes (shown once)", "Auth", CodeBody, role="viewer")
+def mfa_enable(request: Request, body: CodeBody) -> dict[str, Any]:
+    return {"enabled": True, "recovery_codes": _mfa(request, services(request).auth.mfa_enable, body.code)}
+
+
+@route("POST", "/auth/mfa/disable", "Disable MFA (needs the password and a current code or recovery code)", "Auth", MfaDisableBody, role="viewer")
+def mfa_disable(request: Request, body: MfaDisableBody) -> dict[str, Any]:
+    _mfa(request, services(request).auth.mfa_disable, body.password, body.code)
+    return {"enabled": False}
+
+
+@route("POST", "/users/{id:int}/mfa/reset", "Remove a user's MFA (lost device) and sign them out (admin)", "Users", role="admin")
+def reset_user_mfa(request: Request) -> dict[str, Any]:
+    try:
+        services(request).auth.mfa_reset(int(request.path_params["id"]))
+    except AuthError as e:
+        raise ApiError(e.status, e.code, e.message) from None
+    return {"reset": True}

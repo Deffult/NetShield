@@ -39,6 +39,7 @@ class DnsAnomaly(Rule):
         "window_seconds": 60, "min_queries": 20, "max_query_rate": 1.5, "min_nxdomain_ratio": 0.5, "min_responses_for_ratio": 10,
         "min_unique_subdomains": 30, "long_name_length": 50, "min_long_name_share": 0.25, "entropy_threshold": 3.3,
         "min_entropy_label_length": 16, "min_entropy_share": 0.5, "min_indicators": 2,
+        "slow_enabled": True, "slow_window_seconds": 1800.0, "slow_min_unique_subdomains": 60,
     }
     limitations = "Only unencrypted DNS (UDP/53) is visible; DoH/DoT is invisible. Name length alone never triggers the rule. CDNs, security products and DNS-based blocklists can legitimately produce high rates or many unique names. Base-domain extraction is heuristic (no public-suffix list)."
 
@@ -102,4 +103,51 @@ class DnsAnomaly(Rule):
                 )
                 fnd.rule_severity = self.severity
                 out.append(fnd)
+        if p["slow_enabled"]:
+            out.extend(self._slow(ctx, p, {f.src_ip for f in out if f.src_ip}))
         return out
+
+    def _slow(self, ctx: AnalysisContext, p: dict[str, Any], skip: set[str]) -> list[Finding]:
+        """Low-rate DNS tunnelling: too few queries per minute for the per-window pass, but many unique, random-looking
+        subdomains of ONE domain accumulate over a long window. Needs both volume and randomness."""
+        per: dict[tuple[str, str], list[DnsEvent]] = defaultdict(list)
+        for e in ctx.dns:
+            if not e.qr and e.src not in skip:
+                per[(e.src, base_domain(e.qname))].append(e)
+        res: list[Finding] = []
+        W = p["slow_window_seconds"]
+        for (src, base), qs in per.items():
+            if len(qs) < p["slow_min_unique_subdomains"]:
+                continue
+            qs.sort(key=lambda q: q.ts)
+            best: list[DnsEvent] = []
+            lo = 0
+            for hi in range(len(qs)):
+                while qs[hi].ts - qs[lo].ts > W:
+                    lo += 1
+                if len({q.qname for q in qs[lo:hi + 1]}) >= p["slow_min_unique_subdomains"] and hi - lo + 1 > len(best):
+                    best = qs[lo:hi + 1]
+            if not best:
+                continue
+            names = {q.qname for q in best}
+            lab = [n for n in names if len(n.split(".")[0]) >= p["min_entropy_label_length"]]
+            ent_share = sum(1 for n in lab if shannon_entropy(n.split(".")[0]) >= p["entropy_threshold"]) / len(names)
+            long_share = sum(1 for n in names if len(n) >= p["long_name_length"]) / len(names)
+            if ent_share < p["min_entropy_share"]:
+                continue  # volume of unique names alone (CDNs, blocklist lookups) is not enough
+            span = best[-1].ts - best[0].ts
+            inds = [
+                indicator("unique_subdomains_one_domain", len(names), p["slow_min_unique_subdomains"], True, f"distinct names under {base} within {W:.0f}s (slow pass)"),
+                indicator("high_entropy_labels", round(ent_share, 3), p["min_entropy_share"], True, "share of names whose first label looks random (Shannon entropy)"),
+                indicator("long_query_names", round(long_share, 3), p["min_long_name_share"], long_share >= p["min_long_name_share"], f"share of names >= {p['long_name_length']} chars (never sufficient alone)"),
+                indicator("query_rate_per_sec", round(len(best) / max(span, 1.0), 3), p["max_query_rate"], False, "the rate stays low: this is the slow-and-low shape"),
+            ]
+            fnd = Finding(
+                self.id, f"Slow DNS anomaly indicators from {src}", src, src, sorted({q.dst for q in best})[:20], best[0].ts, best[-1].ts,
+                f"{src} sent {len(best)} DNS queries over {span:.0f}s ({len(best) / max(span, 1.0):.2f}/s) with {len(names)} unique random-looking subdomains of {base}. A low-rate pattern consistent with DNS tunnelling/exfiltration; not proof.",
+                {"indicators": inds, "metrics": {"queries": len(best), "dominant_domain": base, "unique_subdomains": len(names), "span_s": round(span, 1), "pass": "slow"}},
+                [], magnitude(len(names), p["slow_min_unique_subdomains"]), min(1.0, len(names) / 300), 0.6, 0.5, temporal_consistency([q.ts for q in best]),
+            )
+            fnd.rule_severity = self.severity
+            res.append(fnd)
+        return res

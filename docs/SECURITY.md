@@ -1,6 +1,6 @@
 # Security
 
-NetShield is an **analysis tool for a trusted internal network, not a hardened internet-facing service.** Sign-in with three roles is on by default. There is no TLS termination, SSO or MFA: for anything beyond one machine, put it behind an HTTPS reverse proxy and do not expose it to the internet. It binds to `127.0.0.1` by default (and the Compose file publishes only to `127.0.0.1`).
+NetShield is an **analysis tool for a trusted internal network, not a hardened internet-facing service.** Sign-in with three roles is on by default. HTTPS (`NETSHIELD_TLS_CERT`/`NETSHIELD_TLS_KEY`) and optional TOTP two-step verification are built in; there is no SSO. For anything beyond one machine serve it over HTTPS, and do not expose it to the internet. It binds to `127.0.0.1` by default (and the Compose file publishes only to `127.0.0.1`).
 
 ## Threat model
 
@@ -20,7 +20,7 @@ Assets: capture files and derived metadata; the host running NetShield. Attacker
 | Strict CSP: `script-src 'self'`, no inline scripts, no `eval` | `main.py`, `nginx.conf` | e2e tests would report violations as console errors |
 | Audit log of administrative actions, with the real username of whoever did it (and failed sign-ins) | `database/db.py`, `services/auth.py` | `test_auth.py`, `test_api.py` |
 | Password storage: scrypt (n=2^14, r=8, p=1) with per-user salt; constant-work check for unknown users (no username oracle) | `core/security.py` | `test_auth.py` |
-| Sessions: random 256-bit tokens, only the SHA-256 digest is stored; HttpOnly + SameSite=Strict cookie (`Secure` with `NETSHIELD_COOKIE_SECURE`); fixed lifetime; revoked on sign-out, user disable, delete and password reset/change | `services/auth.py`, `endpoints/auth_users.py` | `test_auth.py`, `test_frontend_auth_e2e.py` |
+| Sessions: random 256-bit tokens, only the SHA-256 digest is stored; HttpOnly + SameSite=Strict cookie (`Secure` automatically when built-in HTTPS is on, or with `NETSHIELD_COOKIE_SECURE`); fixed lifetime; revoked on sign-out, user disable, delete and password reset/change | `services/auth.py`, `endpoints/auth_users.py` | `test_auth.py`, `test_frontend_auth_e2e.py` |
 | CSRF: cookie-authenticated state-changing requests must carry `X-NetShield-CSRF: 1` (a cross-site form cannot add it); bearer-token API clients are exempt | `api/v1/common.py` | `test_auth.py` (mutation-checked) |
 | Role enforcement on every route (default: viewer reads, analyst writes; admin for live capture, deletes, rules, settings, purge, audit log, users). Enforced server-side; the UI merely hides what would be refused | `api/v1/common.py` | `test_auth.py::test_role_matrix` (mutation-checked) |
 | Brute-force throttle: 5 failures per 5 minutes per username and per address, HTTP 429 with Retry-After | `core/security.py` | `test_auth.py`, `test_frontend_auth_e2e.py` |
@@ -29,18 +29,24 @@ Assets: capture files and derived metadata; the host running NetShield. Attacker
 | Investigation-note author is the signed-in user, not a client-supplied name | `endpoints/incidents_reports.py` | `test_auth.py` |
 | No auto-remediation: NetShield never changes firewall or router settings | by design | - |
 
+- **Imported alert files** are untrusted input: parsed as data only, IPs validated, text reduced to printable characters and length-limited, technique ids matched against a strict pattern, 100,000 alerts and about 12 MB per import, analyst role required, imports audited.
 - **SIEM export** escapes CEF header/extension values and JSON, and replaces control characters, so packet-derived text (DNS names, hostnames) cannot add fields or lines. Tested with hostile strings in `tests/test_export.py`. Exports are audited. The export includes internal IPs: handle the files accordingly.
+
+- **Notification channels (admin only, audited):** webhook/syslog/email destinations are validated (no link-local/unspecified/multicast, IP literals checked first, CR/LF rejected in addresses), webhooks do not follow redirects and time out after 5 s, requests are HMAC-signed, secrets are stored in the database (not encrypted at rest) and masked in the API. Loopback/private targets are allowed on purpose for internal SIEMs, so channel creation is an admin privilege.
+- **Threat-feed files are untrusted input:** parsed with size/entry caps, invalid or unsupported entries counted and ignored, never executed.
+- **TLS parser** treats packets as hostile: bounded reads, fuzz-tested not to raise.
 
 ## Known gaps
 
-- **No TLS** in NetShield itself: without an HTTPS proxy, passwords and session cookies cross the network in clear text. Set `NETSHIELD_COOKIE_SECURE=on` once it is served over HTTPS.
-- No SSO/LDAP/OIDC, no multi-factor authentication, no password expiry or history, no idle timeout, no per-user data separation (every signed-in user sees all captures).
+- **HTTPS is optional.** If neither the built-in TLS nor a proxy is used, passwords and session cookies cross the network in clear text. The built-in server uses the Python/OpenSSL defaults (TLS 1.2 or newer), no client-certificate authentication, and no certificate reload without a restart. The helper script makes a self-signed certificate (browser warning); the private key is stored unencrypted with mode 0600.
+- **MFA is TOTP only** (no WebAuthn, SMS or push), optional per user and not enforceable by policy. The TOTP secret is stored in the database in the clear because it must be read to verify codes; recovery codes are stored as SHA-256 digests. A lost device is recovered with a recovery code or by an administrator reset, so an administrator can always remove another user's second factor.
+- No SSO/LDAP/OIDC, no password expiry or history, no idle timeout, no per-user data separation (every signed-in user sees all captures).
 - The login throttle is in memory: it resets on restart and is per process. Behind a reverse proxy set `NETSHIELD_TRUST_PROXY=on` only if the backend is reachable *only* through that proxy; otherwise the per-address key cannot tell clients apart (or can be spoofed).
 - Other endpoints have no rate limiting. Uploaded captures are retained until deleted or purged. No dependency vulnerability scan was run (offline sandbox). **The code has had no independent security review or penetration test.** The tests above check the controls we wrote; they do not prove the absence of other flaws.
 
 ## Deployment guidance
 
-1. Terminate TLS in front (nginx, Caddy, a load balancer) and set `NETSHIELD_COOKIE_SECURE=on`.
+1. Serve HTTPS: either built in (`NETSHIELD_TLS_CERT` and `NETSHIELD_TLS_KEY`, certificates from your own CA) or terminated in a proxy in front (then set `NETSHIELD_COOKIE_SECURE=on`). Turn on two-step verification for every administrator.
 2. Keep sign-in on. Set `NETSHIELD_ADMIN_PASSWORD` (or read the generated file), sign in, change it, then delete `initial_admin_password.txt`.
 3. Create named accounts per person with the lowest role they need; do not share the admin account. Review the audit log (Settings, administrators only).
 4. Restrict `NETSHIELD_CORS_ORIGINS`, run as an unprivileged user, keep the data directory private (created mode 0700) and back it up.

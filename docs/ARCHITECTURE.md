@@ -16,13 +16,14 @@ Live capture helper ┘   (reader)  (never raises)    (bounded)       (windows, 
 
 | Package | Responsibility |
 |---|---|
-| `core/config.py` | `Settings` from `NETSHIELD_*` environment variables (misconfiguration fails loudly). |
+| `core/config.py` | `Settings` from `NETSHIELD_*` environment variables (misconfiguration, including unusable TLS files, fails loudly at start-up). |
+| `core/totp.py` | RFC 6238 TOTP (standard library only) used by the optional second factor in `services/auth.py`. |
 | `database/db.py` | Schema, per-thread connections, WAL, foreign keys, `transaction()` (BEGIN IMMEDIATE), audit log. |
 | `processing/` | `pcapio` (streaming pcap/pcapng reader, classic pcap writer), `parser` (Ethernet/VLAN/SLL/NULL/RAW, IPv4/IPv6, TCP/UDP/ICMP/ICMPv6/ARP, DNS questions; counts malformed/duplicate/unsupported frames instead of raising), `flow_extractor` (bidirectional flows, idle/active timeouts, capped table), `normalizer`, `protocol_metadata`. |
-| `detection/` | `context` (windows, DNS and ARP events), `rules/*` (ten rules + behavioural deviation), `baseline` (median/MAD, persisted per-device baselines), `scoring`, `correlation`, `engine`. |
+| `detection/` | `context` (windows, DNS and ARP events), `rules/*` (eleven rules + imported-alert rules + behavioural deviation), `baseline` (median/MAD, persisted per-device baselines), `scoring`, `correlation`, `engine`. |
 | `investigation/` | Incident assembly, evidence selection, timeline. |
 | `collectors/` | `filters` (safe filter grammar), `interfaces`, `pcap` (upload validation and safe storage), `capture_helper` (privileged helper, separate process), `live` (supervisor). |
-| `services/` | `analysis` (background jobs, cancellation, transactional persistence), `container` (wiring, retention, shutdown). |
+| `services/` | `analysis` (background jobs, cancellation, transactional persistence, rolling analysis of running captures), `auth` (users, sessions, TOTP), `notify` (webhook/syslog/email), `container` (wiring, retention, shutdown). |
 | `reporting/` | Script-free HTML and JSON reports. |
 | `api/v1/` | Route registry (also feeds OpenAPI), consistent error schema, pagination, endpoints. |
 | `testdata/`, `evaluation/` | Pure-Python synthetic scenario generator and the evaluation harness. |
@@ -41,16 +42,14 @@ The API process never opens a raw socket. `LiveCaptureManager` starts `capture_h
 
 A dependency-free single-page app in `frontend/` (no build step): `js/main.js` (router, capture-scope selector, theme), `js/api.js`, `js/ui.js` (DOM helpers that only use `textContent`), `js/charts.js` and `js/topology.js` (hand-written SVG), and one module per page in `js/pages/`. Pages render off-screen and are swapped in when ready.
 
-## Technology choices and implementation trade-offs
-
-The original stack request could not be implemented as specified because the requested packages were unavailable in the build environment, and package installation was not possible. The following alternatives were used instead:
+## Deviations from the original stack request (and why)
 
 | Requested | Used | Reason |
 |---|---|---|
-| FastAPI | Starlette + pydantic | FastAPI was unavailable, and installing it was not possible in the build environment. |
-| SQLAlchemy | stdlib `sqlite3` with an explicit schema | SQLAlchemy was unavailable, and installing it was not possible in the build environment. |
-| Scapy | Own pcap/pcapng reader and protocol parser | Scapy was unavailable, and installing it was not possible in the build environment. The custom parser also keeps parsing bounded and testable. |
-| React, Vite, TypeScript, Cytoscape.js, Recharts | Vanilla ES modules, SVG | The requested frontend packages were unavailable, and installing them was not possible in the build environment. |
-| React Testing Library, ESLint, Prettier, Ruff | Playwright browser tests; `node --check`; mypy | The requested tooling was unavailable, and installing it was not possible in the build environment. |
+| FastAPI | Starlette + pydantic | FastAPI was not installed and packages could not be installed in the build sandbox. |
+| SQLAlchemy | stdlib `sqlite3` with an explicit schema | Same. |
+| Scapy | Own pcap/pcapng reader and protocol parser | Same; also keeps the parser bounded and testable. |
+| React, Vite, TypeScript, Cytoscape.js, Recharts | Vanilla ES modules, SVG | Same; none could be installed. |
+| React Testing Library, ESLint, Prettier, Ruff | Playwright browser tests; `node --check`; mypy | Same. |
 
-These choices document the constraints under which the project was built; they do not imply that the alternatives are functionally equivalent to every requested package.
+Nothing here is a hidden fallback: each deviation is a conscious replacement documented in this file.

@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..database.db import Database, loads
+from ..detection.mitre import techniques_for
 
 
 def flow_row(r: Any) -> dict[str, Any]:
@@ -19,6 +20,7 @@ def finding_row(r: Any) -> dict[str, Any]:
     d["dst_ips"] = loads(d["dst_ips"], [])
     d["evidence"] = loads(d["evidence"], {})
     d["score_breakdown"] = loads(d["score_breakdown"], {})
+    d["mitre"] = techniques_for(d["rule_id"], d["evidence"])
     return d
 
 

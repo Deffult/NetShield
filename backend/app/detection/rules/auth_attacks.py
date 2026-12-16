@@ -20,13 +20,27 @@ def completed(f: Flow) -> bool:
     return f.proto == "TCP" and f.packets_rev > 0 and f.state in ("established", "closed", "midstream") and f.packets_fwd + f.packets_rev > 4
 
 
+def episodes_two_pass(ev: list[tuple[float, Any]], window: float, minimum: int, p: dict[str, Any], slow_prefix: str = "slow") -> list[tuple[float, float, float]]:
+    """Fast episodes plus slow-and-low episodes (longer window, own minimum) that do not overlap a fast one."""
+    fast = [(s, e, 0.0) for s, e, _ in unique_episodes(ev, window, minimum)]
+    if not p.get(f"{slow_prefix}_enabled", True):
+        return [(s, e, window) for s, e, _ in fast]
+    res = [(s, e, window) for s, e, _ in fast]
+    sw, sm = p[f"{slow_prefix}_window_seconds"], p[f"{slow_prefix}_min"]
+    for s, e, _ in unique_episodes(ev, sw, sm):
+        if not any(s <= fe and fs <= e for fs, fe, _ in fast):
+            res.append((s, e, sw))
+    return res
+
+
 class BruteForce(Rule):
     id = "NS-R008"
     name = "Credential brute-force indicators"
     description = "Many short, completed connections from one source to the same login service (SSH, RDP, SMB, FTP, ...) of one host within minutes."
     category = "Credential attack indicators"
     severity = "high"
-    default_params = {"ports": AUTH_PORTS, "window_seconds": 120.0, "min_attempts": 15, "max_session_seconds": 10.0, "min_short_ratio": 0.8, "min_completed_ratio": 0.6, "allow_sources": []}
+    default_params = {"ports": AUTH_PORTS, "window_seconds": 120.0, "min_attempts": 15, "max_session_seconds": 10.0, "min_short_ratio": 0.8, "min_completed_ratio": 0.6, "allow_sources": [],
+                      "slow_enabled": True, "slow_window_seconds": 1800.0, "slow_min": 30}
     limitations = ("The traffic is encrypted, so the *outcome* of each login is invisible: this sees the shape of repeated short sessions, not failed passwords. Automation (configuration management, monitoring checks, CI, backup jobs, scripts using one connection per command) looks identical: list them in `allow_sources`. "
                    "Slow brute force below the window rate, distributed attacks from many sources, and services on non-standard ports are not covered.")
 
@@ -44,7 +58,7 @@ class BruteForce(Rule):
                 continue
             idxs.sort(key=lambda i: ctx.flows[i].first_seen)
             ev = [(ctx.flows[i].first_seen, k) for k, i in enumerate(idxs)]
-            for s, e, _ in unique_episodes(ev, p["window_seconds"], p["min_attempts"]):
+            for s, e, win in episodes_two_pass(ev, p["window_seconds"], p["min_attempts"], p):
                 sel = [ctx.flows[i] for i in idxs if s <= ctx.flows[i].first_seen <= e]
                 n = len(sel)
                 short = sum(1 for f in sel if f.duration <= p["max_session_seconds"]) / n
@@ -53,11 +67,14 @@ class BruteForce(Rule):
                     continue  # refused/unanswered attempts are a scan; long sessions are ordinary use
                 dur = max(e - s, 1.0)
                 rate = n / dur * 60
+                slow = win > p["window_seconds"]
+                if slow and (n < p["slow_min"]):
+                    continue
                 inds = [
-                    indicator("connection_attempts", n, p["min_attempts"], n >= p["min_attempts"], f"connections to {dst}:{port} ({SERVICE.get(port, port)}) within {p['window_seconds']:.0f}s"),
+                    indicator("connection_attempts", n, p["min_attempts"], n >= p["min_attempts"], f"connections to {dst}:{port} ({SERVICE.get(port, port)}) within {win:.0f}s"),
                     indicator("short_session_ratio", round(short, 3), p["min_short_ratio"], short >= p["min_short_ratio"], f"share of sessions lasting <= {p['max_session_seconds']:.0f}s"),
                     indicator("completed_ratio", round(comp, 3), p["min_completed_ratio"], comp >= p["min_completed_ratio"], "share of attempts where the service answered and data was exchanged"),
-                    indicator("attempts_per_minute", round(rate, 1), 5.0, rate >= 5.0, "sustained attempt rate"),
+                    indicator("attempts_per_minute", round(rate, 1), 5.0, rate >= 5.0 or slow, "sustained attempt rate (a slow-and-low pass is expected to be below this)"),
                     indicator("distinct_source_ports", len({f.src_port for f in sel}), p["min_attempts"], len({f.src_port for f in sel}) >= p["min_attempts"], "each attempt is a fresh connection"),
                 ]
                 svc = SERVICE.get(port, str(port))
@@ -78,7 +95,8 @@ class LateralMovement(Rule):
     description = "An internal host completes administrative-protocol sessions (SMB, RDP, SSH, WinRM, ...) with several different internal hosts within minutes."
     category = "Lateral movement indicators"
     severity = "high"
-    default_params = {"ports": ADMIN_PORTS, "window_seconds": 600.0, "min_hosts": 5, "min_completed_ratio": 0.6, "min_services": 1, "allow_sources": []}
+    default_params = {"ports": ADMIN_PORTS, "window_seconds": 600.0, "min_hosts": 5, "min_completed_ratio": 0.6, "min_services": 1, "allow_sources": [],
+                      "slow_enabled": True, "slow_window_seconds": 3600.0, "slow_min": 6}
     limitations = ("Completed admin sessions to many hosts is exactly what administrators, patching/inventory/backup systems, domain controllers' clients and file-server users do too: list management hosts in `allow_sources`. "
                    "There is no per-host history of 'normal' admin relationships beyond the capture; unusual-for-this-host detection needs the behavioural baseline. Encrypted payloads hide what was done.")
 
@@ -97,7 +115,7 @@ class LateralMovement(Rule):
             idxs.sort(key=lambda i: ctx.flows[i].first_seen)
             done = [i for i in idxs if completed(ctx.flows[i])]
             ev = [(ctx.flows[i].first_seen, ctx.flows[i].dst_ip) for i in done]
-            for s, e, _ in unique_episodes(ev, p["window_seconds"], p["min_hosts"]):
+            for s, e, win in episodes_two_pass(ev, p["window_seconds"], p["min_hosts"], p):
                 sel_all = [ctx.flows[i] for i in idxs if s <= ctx.flows[i].first_seen <= e]
                 sel = [f for f in sel_all if completed(f)]
                 hosts = sorted({f.dst_ip for f in sel})
@@ -107,7 +125,7 @@ class LateralMovement(Rule):
                     continue
                 dur = max(e - s, 1.0)
                 inds = [
-                    indicator("admin_session_hosts", len(hosts), p["min_hosts"], len(hosts) >= p["min_hosts"], f"distinct internal hosts with a completed admin session within {p['window_seconds']:.0f}s"),
+                    indicator("admin_session_hosts", len(hosts), p["min_hosts"], len(hosts) >= p["min_hosts"], f"distinct internal hosts with a completed admin session within {win:.0f}s"),
                     indicator("completed_ratio", round(comp, 3), p["min_completed_ratio"], comp >= p["min_completed_ratio"], "share of admin connection attempts that completed (the hosts answered: not a blind scan)"),
                     indicator("multiple_admin_services", len(services), 2, len(services) >= 2, "more than one admin protocol used (e.g. SMB then RDP)"),
                     indicator("fan_out_rate_per_minute", round(len(hosts) / dur * 60, 2), 1.0, len(hosts) / dur * 60 >= 1.0, "new hosts reached per minute"),

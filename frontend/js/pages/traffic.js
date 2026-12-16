@@ -10,8 +10,8 @@ export async function render(ctx) {
   root.append(h("div", { class: "page-head" }, h("div", {}, h("h1", {}, "Traffic Explorer"), h("p", {}, "Flows, devices and statistics extracted from the selected capture(s)."))));
   const tabBar = h("div", {}), body = h("div", {});
   root.append(tabBar, body);
-  const drawTabs = () => clear(tabBar).append(tabs([["flows", "Flows"], ["devices", "Devices"], ["stats", "Statistics"]], tab, (t) => { tab = t; replaceParams({ tab: t }); drawTabs(); show(); }));
-  const show = () => ({ flows, devices, stats })[tab]();
+  const drawTabs = () => clear(tabBar).append(tabs([["flows", "Flows"], ["devices", "Devices"], ["stats", "Statistics"], ["tls", "TLS clients"]], tab, (t) => { tab = t; replaceParams({ tab: t }); drawTabs(); show(); }));
+  const show = () => ({ flows, devices, stats, tls })[tab]();
 
   // datetime-local is interpreted as UTC to match the UTC timestamps shown everywhere
   const toEpoch = (v) => (v ? Date.parse(v + "Z") / 1000 : "");
@@ -70,6 +70,21 @@ export async function render(ctx) {
           { label: "Out (bytes)", sort: "bytes_out", cls: "num", render: (r) => fmtBytes(r.bytes_out) }, { label: "In (bytes)", sort: "bytes_in", cls: "num", render: (r) => fmtBytes(r.bytes_in) }, { label: "Packets", sort: "packets", cls: "num", render: (r) => fmtNum(r.packets_in + r.packets_out) }, { label: "Last seen (UTC)", sort: "last_seen", render: (r) => fmtTs(r.last_seen) }], rows: d.items }), pager(d, (p) => { page = p; load(); }));
     }
     load();
+  }
+
+  async function tls() {
+    clear(body).append(loading());
+    let d;
+    try { d = await get("/tls/fingerprints", { capture_id: scope.captureId }); } catch (e) { clear(body).append(errorBox(e, tls)); return; }
+    clear(body);
+    body.append(h("p", { class: "hint" }, d.note + " Only ClientHellos that fit in one TCP segment are fingerprinted (no QUIC, no reassembly)."));
+    if (!d.items.length) { body.append(emptyState("No TLS client fingerprints", "Nothing in the selected capture(s) had a parsable TLS ClientHello, or no capture has been analyzed.")); return; }
+    body.append(dataTable({ caption: "TLS client fingerprints", columns: [
+      { label: "JA3", render: (r) => mono(r.ja3) }, { label: "Hosts", cls: "num", render: (r) => fmtNum(r.host_count) },
+      { label: "Handshakes", cls: "num", render: (r) => fmtNum(r.handshakes) }, { label: "Internal hosts", render: (r) => r.hosts.slice(0, 5).join(", ") + (r.host_count > 5 ? " …" : "") },
+      { label: "Server names (sample)", render: (r) => r.server_names.slice(0, 3).join(", ") || "–" },
+      { label: "Listed bad", render: (r) => (r.known_bad ? sevBadge("high") : "–") },
+    ], rows: d.items }));
   }
 
   async function stats() {

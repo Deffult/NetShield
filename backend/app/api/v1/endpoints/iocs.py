@@ -1,19 +1,18 @@
 """Indicator-of-compromise list (known-bad IPs, networks and domains) used by rule NS-R010."""
 from __future__ import annotations
 
-import ipaddress
-import re
 import time
 from typing import Any
 
 from pydantic import BaseModel, Field
 from starlette.requests import Request
 
+from ....detection.ioc_norm import guess_kind, normalize
+from ....collectors.threat_feeds import FORMATS, MAX_ENTRIES, parse as parse_feed
 from ..common import ApiError, Query, paged, qstr, route, services
 
 MAX_IOCS = 50_000
 MAX_IMPORT_LINES = 5_000
-LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
 
 
 class IocBody(BaseModel):
@@ -22,40 +21,15 @@ class IocBody(BaseModel):
     note: str = Field(default="", max_length=200)
 
 
+class FeedBody(BaseModel):
+    name: str = Field(min_length=1, max_length=60, pattern=r"^[\w .-]+$")
+    text: str = Field(min_length=1, max_length=8_000_000)
+    format: str = Field(default="auto", pattern="^(auto|text|csv|misp|stix)$")
+    ttl_days: int = Field(default=30, ge=0, le=3650)
+
+
 class IocImport(BaseModel):
     text: str = Field(min_length=1, max_length=1_000_000)
-
-
-def normalize(kind: str, value: str) -> str:
-    """Return the canonical form or raise ValueError with a message that says what is wrong."""
-    v = value.strip().lower()
-    if kind == "ip":
-        try:
-            if "/" in v:
-                net = ipaddress.ip_network(v, strict=False)
-                if net.prefixlen < (8 if net.version == 4 else 32):
-                    raise ValueError(f"network {net} is too broad to be a useful indicator (minimum /8 for IPv4, /32 for IPv6)")
-                return str(net)
-            return str(ipaddress.ip_address(v))
-        except ValueError as e:
-            if "too broad" in str(e):
-                raise
-            raise ValueError("not a valid IP address or CIDR network") from None
-    v = v.removeprefix("*.").rstrip(".")
-    if len(v) > 253 or "." not in v or not all(LABEL.match(x) for x in v.split(".")):
-        raise ValueError("not a valid domain name (need at least two labels, letters/digits/hyphens)")
-    if not any(c.isalpha() for c in v.rsplit(".", 1)[1]):
-        raise ValueError("not a valid domain name (the last label must contain a letter; a mistyped IP address looks like this)")
-    return v
-
-
-def guess_kind(value: str) -> str:
-    v = value.strip()
-    try:
-        ipaddress.ip_network(v, strict=False)
-        return "ip"
-    except ValueError:
-        return "domain"
 
 
 def _insert(request: Request, kind: str, value: str, note: str) -> bool:
@@ -73,13 +47,17 @@ def _insert(request: Request, kind: str, value: str, note: str) -> bool:
 def list_iocs(request: Request) -> dict[str, Any]:
     q = Query(request, {"created": "created_at", "value": "value", "kind": "kind"}, "created")
     q.eq("kind", "kind", {"ip", "domain"})
+    feed = qstr(request, "feed", maxlen=60)
+    if feed is not None:
+        q.add("feed = ?", "" if feed == "manual" else feed)
+    q.add("(expires_at IS NULL OR expires_at > ?)", time.time())
     text = qstr(request, "q", maxlen=100)
     if text:
         q.add("(value LIKE ? OR note LIKE ?)", f"%{text.lower()}%", f"%{text}%")
     db = services(request).db
     total = db.scalar(f"SELECT COUNT(*) FROM iocs {q.where}", q.params)
     tail, tp = q.page_sql()
-    rows = db.query(f"SELECT id, kind, value, note, added_by, created_at FROM iocs {q.where} {tail}", [*q.params, *tp])
+    rows = db.query(f"SELECT id, kind, value, note, added_by, created_at, feed, expires_at FROM iocs {q.where} {tail}", [*q.params, *tp])
     return paged([dict(r) for r in rows], total, q)
 
 
@@ -129,3 +107,55 @@ def delete_ioc(request: Request) -> dict[str, Any]:
     db.execute("DELETE FROM iocs WHERE id=?", (iid,))
     db.audit("user", "ioc.delete", f"{row['kind']}:{row['value']}")
     return {"deleted": iid}
+
+
+@route("POST", "/iocs/feeds", "Import a threat-intelligence feed file (text, CSV, MISP JSON or STIX 2 bundle). Replaces the previous import of the same feed name (admin)", "Detection", FeedBody, role="admin")
+def import_feed(request: Request, body: FeedBody) -> dict[str, Any]:
+    db = services(request).db
+    try:
+        res = parse_feed(body.text, body.format)
+    except ValueError as e:
+        raise ApiError(422, "validation_error", str(e)) from None
+    if not res.entries and res.invalid == 0:
+        raise ApiError(422, "no_indicators", f"no usable indicators found ({res.ignored} record(s) were of types NetShield does not match, such as hashes or URLs)")
+    now = time.time()
+    exp = now + body.ttl_days * 86400 if body.ttl_days else None
+    with db.transaction() as c:
+        c.execute("DELETE FROM iocs WHERE feed=?", (body.name,))
+        c.execute("DELETE FROM iocs WHERE expires_at IS NOT NULL AND expires_at <= ?", (now,))
+        current = c.execute("SELECT COUNT(*) FROM iocs").fetchone()[0]
+        if current + len(res.entries) > MAX_IOCS:
+            raise ApiError(409, "conflict", f"importing {len(res.entries)} entries would exceed the list limit of {MAX_IOCS}; remove other feeds first")
+        before = c.total_changes
+        c.executemany("INSERT OR IGNORE INTO iocs(kind,value,note,added_by,created_at,feed,expires_at) VALUES (?,?,?,?,?,?,?)",
+                      [(k, v, n, request.state.user.username, now, body.name, exp) for k, v, n in res.entries])
+        added = c.total_changes - before
+        c.execute("INSERT OR REPLACE INTO ioc_feeds(name,format,ttl_days,imported_at,imported_by,parsed,added,skipped_existing,invalid) VALUES (?,?,?,?,?,?,?,?,?)",
+                  (body.name, res.format, body.ttl_days, now, request.state.user.username, len(res.entries), added, len(res.entries) - added, res.invalid))
+    db.audit("user", "ioc.feed_import", f"feed:{body.name}", {"format": res.format, "parsed": len(res.entries), "added": added, "invalid": res.invalid, "ttl_days": body.ttl_days})
+    return {"name": body.name, "format": res.format, "parsed": len(res.entries), "added": added, "skipped_existing": len(res.entries) - added, "invalid": res.invalid,
+            "ignored_other_types": res.ignored, "truncated": res.truncated, "examples": res.examples, "expires_at": exp,
+            "note": "Applies to the next analysis. Re-analyze captures to match them against the new indicators."}
+
+
+@route("GET", "/iocs/feeds", "List imported feeds with their live indicator counts", "Detection")
+def list_feeds(request: Request) -> dict[str, Any]:
+    db = services(request).db
+    now = time.time()
+    rows = db.query("SELECT f.*, (SELECT COUNT(*) FROM iocs i WHERE i.feed=f.name AND (i.expires_at IS NULL OR i.expires_at>?)) AS live, "
+                    "(SELECT MIN(expires_at) FROM iocs i WHERE i.feed=f.name) AS expires_at FROM ioc_feeds f ORDER BY imported_at DESC", (now,))
+    manual = db.scalar("SELECT COUNT(*) FROM iocs WHERE feed=''")
+    return {"items": [{**dict(r), "expired": r["expires_at"] is not None and r["expires_at"] <= now} for r in rows], "manual_entries": manual}
+
+
+@route("DELETE", "/iocs/feeds/{name}", "Remove a feed and all of its indicators (admin)", "Detection", role="admin")
+def delete_feed(request: Request) -> dict[str, Any]:
+    name = request.path_params["name"]
+    db = services(request).db
+    if db.one("SELECT 1 FROM ioc_feeds WHERE name=?", (name,)) is None:
+        raise ApiError(404, "not_found", "feed not found")
+    with db.transaction() as c:
+        n = c.execute("DELETE FROM iocs WHERE feed=?", (name,)).rowcount
+        c.execute("DELETE FROM ioc_feeds WHERE name=?", (name,))
+    db.audit("user", "ioc.feed_delete", f"feed:{name}", {"indicators": n})
+    return {"deleted": name, "indicators_removed": n}

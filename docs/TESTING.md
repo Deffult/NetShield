@@ -8,9 +8,9 @@ make typecheck     # mypy
 node --check ...   # cd frontend && npm run check   (JS syntax)
 ```
 
-## What exists (274 tests at the time of writing)
+## What exists (exact counts: see TEST_REPORT.md)
 
-The full, per-test record with 85 UI screenshots is in [TEST_REPORT.md](TEST_REPORT.md), generated from one real run (JUnit XML in `docs/test-evidence/junit.xml`).
+The full, per-test record with 89 UI screenshots is in [TEST_REPORT.md](TEST_REPORT.md), generated from one real run (JUnit XML in `docs/test-evidence/junit.xml`).
 
 | File | Tests | Covers |
 |---|---|---|
@@ -18,11 +18,21 @@ The full, per-test record with 85 UI screenshots is in [TEST_REPORT.md](TEST_REP
 | `test_detection.py` | 99 | each rule (positive, negative and benign look-alike cases), behavioural baselines, scoring formulas, correlation, capture filters (including injection attempts), generated scenarios on a held-out seed, regression tests for bugs found during development |
 | `test_api.py` | 47 | full upload -> analysis -> incidents -> reports flow against a real uvicorn server; pagination/sort/filter; error schema; CORS and headers; rule/settings validation; upload security (bad magic, oversize, hostile names, malformed fields, corrupt/garbage captures); cancellation; retention; baseline reset; database constraints and rollback |
 | `test_live.py` | 16 | interface listing, request validation, helper permission failure, loopback capture start/stop/limits/graceful shutdown, privilege drop, payload-free capture file |
-| `test_frontend_e2e.py` | 17 | real Chromium against the real server: empty states, upload through the UI, dashboard numbers equal API numbers, filters/sorting, network map, incident workflow, note XSS, reports, rule editing, error state with retry, theme and mobile layout, no `null`/`undefined` text on any page |
+| `test_frontend_e2e.py` | 18 | real Chromium against the real server: empty states, upload through the UI, dashboard numbers equal API numbers, filters/sorting, network map, incident workflow, note XSS, reports, rule editing, error state with retry, theme and mobile layout, no `null`/`undefined` text on any page |
 | `test_auth.py` | 17 | login/logout, roles on every route class, CSRF header, throttle (incl. behind a trusted proxy), must-change-password gate, user management, session expiry, audit |
 | `test_frontend_auth_e2e.py` | 8 | sign-in screen, wrong password, lockout message, expired session, viewer read-only UI, admin user management, forced password change (with screenshots) |
 | `test_iocs.py` | 20 | indicator validation matrix, bulk import, role enforcement, indicator -> finding -> incident -> removed |
 | `test_export.py` | 17 | CEF/JSONL output, escaping of hostile strings, filters, truncation header, audit |
+| `test_mitre.py` | 6 | ATT&CK table integrity, propagation to findings/incidents/rules/export, coverage view |
+| `test_external_alerts.py` | 8 | Suricata/Zeek parsing (hostile input), import API, correlation with own findings, replace/delete, roles |
+| `test_notifications.py` | see report | channel validation, signed webhook delivery, dedupe/threshold, no-redirect, syslog UDP/TCP, SMTP against a local fake server, admin-only, audit |
+| `test_threat_feeds.py` | see report | text/CSV/MISP/STIX parsing, hostile input, replace/manual precedence/expiry, old-database migration |
+| `test_tls.py` | 8 | published JA3 vector, GREASE, truncation fuzz, rare/known-bad rule, SNI-only IOC |
+| `test_evasion_passes.py` | see report | probes now detected, two still reported missed, benign look-alikes not flagged, passes switchable |
+| `test_rolling_live.py` | 5 | rolling analysis with a simulated growing pcap: interim incident, no baseline update, replaced by final analysis, failures reported |
+| `test_mfa.py` | 9 | RFC 6238 vectors, replay and window, enrolment and login, recovery codes, disable, throttling, admin reset, secret never returned, old-database migration |
+| `test_https.py` | 5 | real TLS handshake with a generated certificate, HSTS and Secure cookie, untrusted certificate refused, bad configuration refuses to start |
+| `test_labeled_eval.py` | 5 | labelled-capture harness plumbing (formats, timezone, interval merge, misses) |
 
 Notes on method:
 

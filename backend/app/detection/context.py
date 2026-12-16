@@ -9,6 +9,7 @@ from ..processing.normalizer import Packet, ip_scope
 
 MAX_DNS_EVENTS = 500_000
 MAX_ARP_EVENTS = 200_000
+MAX_TLS_EVENTS = 300_000
 
 
 @dataclass(slots=True)
@@ -20,6 +21,17 @@ class DnsEvent:
     qtype: int
     qr: bool
     rcode: int
+
+
+@dataclass(slots=True)
+class TlsHello:
+    ts: float
+    src: str
+    dst: str
+    dport: int
+    ja3: str
+    sni: str
+    version: int
 
 
 @dataclass(slots=True)
@@ -68,6 +80,10 @@ class AnalysisContext:
         self.ioc_ips: dict[str, str] = {}
         self.ioc_cidrs: list[tuple[object, str, str]] = []  # (ip_network, original text, note)
         self.ioc_domains: dict[str, str] = {}
+        # alerts imported from other detectors (Suricata, Zeek) for this capture; filled by the analysis service
+        self.external_alerts: list[dict[str, object]] = []
+        self.tls_hellos: list[TlsHello] = []  # parsed TLS ClientHellos (capped)
+        self.tls_dropped = 0
         self.dns_dropped = 0
         self.arp_dropped = 0
 
@@ -107,6 +123,11 @@ class AnalysisContext:
                 self.dns.append(DnsEvent(ts, p.src_ip, p.dst_ip, dd["qname"], dd["qtype"], dd["qr"], dd["rcode"]))
             else:
                 self.dns_dropped += 1
+        if p.tls is not None and p.src_ip and p.dst_ip:
+            if len(self.tls_hellos) < MAX_TLS_EVENTS:
+                self.tls_hellos.append(TlsHello(ts, p.src_ip, p.dst_ip, p.dst_port or 0, p.tls["ja3"], p.tls["sni"], p.tls["version"]))
+            else:
+                self.tls_dropped += 1
         if p.arp is not None:
             if len(self.arp) < MAX_ARP_EVENTS:
                 a = p.arp

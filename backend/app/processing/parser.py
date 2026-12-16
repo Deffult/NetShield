@@ -14,6 +14,7 @@ from typing import Iterable, Iterator
 from .normalizer import Packet, ip_to_str, mac_str
 from .pcapio import RawPacket
 from .protocol_metadata import parse_dns
+from .tls import parse_client_hello
 
 LINKTYPE_NULL = 0
 LINKTYPE_ETHERNET = 1
@@ -201,6 +202,9 @@ def _parse_l4(pkt: Packet, proto: int, p: bytes) -> tuple[Packet | None, str | N
             return pkt, None
         pkt.src_port, pkt.dst_port = struct.unpack("!HH", p[:4])
         pkt.tcp_flags = p[13]
+        doff = (p[12] >> 4) * 4
+        if 20 <= doff < len(p) and p[doff] == 0x16:  # a TLS handshake record: look for a ClientHello
+            pkt.tls = parse_client_hello(p[doff:])
     elif proto == 17:
         pkt.proto = "UDP"
         if len(p) < 8:

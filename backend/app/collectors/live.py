@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 import os
 import shlex
 import signal
@@ -36,9 +37,27 @@ class LiveError(Exception):
         self.status = status
 
 
+class _Limited:
+    """File-like wrapper that reads at most ``limit`` bytes."""
+
+    def __init__(self, f: Any, limit: int):
+        self.f, self.left = f, limit
+
+    def read(self, n: int = -1) -> bytes:
+        n = self.left if n < 0 else min(n, self.left)
+        data: bytes = self.f.read(n)
+        self.left -= len(data)
+        return data
+
+
 class LiveCaptureManager:
-    def __init__(self, db: Database, settings: Settings, on_finished: Callable[[int], None] | None = None):
-        self.db, self.settings, self.on_finished = db, settings, on_finished
+    def __init__(self, db: Database, settings: Settings, on_finished: Callable[[int], None] | None = None,
+                 on_rolling: Callable[[int, str], Any] | None = None):
+        self.db, self.settings, self.on_finished, self.on_rolling = db, settings, on_finished, on_rolling
+        self._roll_locks: dict[int, threading.Lock] = {}
+        self._roll_last: dict[int, float] = {}
+        self._roll_size: dict[int, int] = {}
+        self._roll_errors: dict[int, str] = {}
         self._procs: dict[int, tuple[subprocess.Popen, Path]] = {}
         self._lock = threading.RLock()
         self._stop_monitor = threading.Event()
@@ -151,6 +170,10 @@ class LiveCaptureManager:
                     del self._procs[cid]
                     done.append((cid, proc, status_path))
         for cid, proc, st_path in done:
+            with self._roll_locks.setdefault(cid, threading.Lock()):  # an in-flight rolling analysis must finish before the final one starts
+                pass
+            self._roll_last.pop(cid, None)
+            self._roll_size.pop(cid, None)
             st: dict[str, Any] = self.read_status(st_path)
             if proc.returncode != 0 or st.get("state") == "error":
                 msg = st.get("error") or f"capture helper exited with code {proc.returncode}"
@@ -168,10 +191,61 @@ class LiveCaptureManager:
                 except Exception:
                     log.exception("could not start analysis for live capture %s", cid)
 
+    def rolling_interval(self) -> int:
+        n = self.settings.live_rolling_seconds
+        return 0 if n <= 0 else max(5, n)
+
+    def rolling_tick(self, now: float | None = None) -> list[int]:
+        """Run one rolling analysis for each running capture that is due and has grown. Returns the capture ids analysed.
+        The interval is measured from the END of the previous run, so slow analyses cannot pile up."""
+        interval = self.rolling_interval()
+        done: list[int] = []
+        if not interval or self.on_rolling is None:
+            return done
+        with self._lock:
+            running = {cid: (e[0], self._file_of(cid)) for cid, e in self._procs.items()}
+        for cid, (proc, path) in running.items():
+            t = time.time() if now is None else now
+            if proc.poll() is not None or t - self._roll_last.get(cid, 0.0) < interval or not path:
+                continue
+            lock = self._roll_locks.setdefault(cid, threading.Lock())
+            if not lock.acquire(blocking=False):
+                continue
+            try:
+                size = os.path.getsize(path) if os.path.exists(path) else 0
+                if size <= 24 or size == self._roll_size.get(cid):
+                    self._roll_last[cid] = time.time()
+                    continue  # nothing new since the last snapshot
+                snap = self.settings.live_dir / f"{Path(path).stem}.rolling.pcap"
+                with open(path, "rb") as src, open(snap, "wb") as dst:
+                    shutil.copyfileobj(_Limited(src, size), dst)  # a private copy of the first `size` bytes: the helper keeps writing the original
+                try:
+                    assert self.on_rolling is not None
+                    self.on_rolling(cid, str(snap))
+                    self._roll_size[cid] = size
+                    self._roll_errors.pop(cid, None)
+                    done.append(cid)
+                except Exception as exc:
+                    log.exception("rolling analysis failed for capture %s", cid)
+                    self._roll_errors[cid] = f"{type(exc).__name__}: {exc}"
+                finally:
+                    snap.unlink(missing_ok=True)
+                    self._roll_last[cid] = time.time()
+            finally:
+                lock.release()
+        return done
+
+    def _file_of(self, cid: int) -> str:
+        return self.db.scalar("SELECT file_path FROM capture_sessions WHERE id=?", (cid,)) or ""
+
+    def rolling_error(self, cid: int) -> str | None:
+        return self._roll_errors.get(cid)
+
     def _watch(self) -> None:
         while not self._stop_monitor.wait(1.0):
             try:
                 self._reap()
+                self.rolling_tick()
             except Exception:
                 log.exception("live monitor error")
 

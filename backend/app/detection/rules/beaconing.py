@@ -30,7 +30,7 @@ class Beaconing(Rule):
     severity = "medium"
     default_params = {
         "min_connections": 8, "min_interval_seconds": 5.0, "max_interval_seconds": 3600.0, "max_robust_cv": 0.15,
-        "regular_tolerance": 0.2, "min_regular_fraction": 0.8, "max_size_cv": 0.25, "benign_ports": [53, 67, 68, 123, 137, 138, 161, 546, 547, 1900, 5353, 5355],
+        "regular_tolerance": 0.2, "min_regular_fraction": 0.8, "max_size_cv": 0.25, "jitter_enabled": True, "jitter_min_connections": 20, "jitter_band": 0.5, "jitter_min_fraction": 0.9, "jitter_max_robust_cv": 0.4, "benign_ports": [53, 67, 68, 123, 137, 138, 161, 546, 547, 1900, 5353, 5355],
     }
     limitations = "Legitimate periodic software (update checks, heartbeats, monitoring agents, NTP) is regular too; well-known benign ports are excluded and a rare destination merely raises confidence. Jittered beacons (>~15% robust CV) and very slow beacons are not detected. Needs >= min_connections observations."
 
@@ -54,26 +54,33 @@ class Beaconing(Rule):
             if not (p["min_interval_seconds"] <= med <= p["max_interval_seconds"]):
                 continue
             rcv = robust_cv(iv)
-            if rcv > p["max_robust_cv"]:
-                continue
-            # robust CV tolerates up to 50% outliers; with few samples a chance cluster can pass it, so also
-            # require that most intervals individually sit close to the median (tolerates occasional missed beats)
+            jitter_mode = False
             regular = sum(1 for x in iv if abs(x - med) <= p["regular_tolerance"] * med) / len(iv)
-            if regular < p["min_regular_fraction"]:
-                continue
+            if rcv > p["max_robust_cv"] or regular < p["min_regular_fraction"]:
+                # robust CV tolerates up to 50% outliers; with few samples a chance cluster can pass it, so the strict gate also
+                # requires most intervals to sit close to the median. A beacon with random jitter fails that by design, so a second,
+                # stricter-on-count gate accepts a long run whose intervals all stay inside a band around the median AND whose
+                # transfer sizes are uniform (human browsing has heavy-tailed gaps and varied sizes).
+                band = sum(1 for x in iv if abs(x - med) <= p["jitter_band"] * med) / len(iv)
+                if not (p["jitter_enabled"] and len(fl) >= p["jitter_min_connections"] and rcv <= p["jitter_max_robust_cv"] and band >= p["jitter_min_fraction"]):
+                    continue
+                jitter_mode = True
+                regular = band
             sizes = [float(f.bytes_fwd + f.bytes_rev) for f in fl]
             scv = robust_cv(sizes) if statistics.median(sizes) > 0 else float("inf")
+            if jitter_mode and scv > p["max_size_cv"]:
+                continue
             rare = len(dst_sources[dst]) <= 1
             mean = statistics.fmean(iv)
             sd = statistics.pstdev(iv)
             inds = [
-                indicator("interval_regularity_robust_cv", round(rcv, 4), p["max_robust_cv"], True, "1.4826*MAD/median of inter-arrival times (lower = more regular)"),
-                indicator("interval_consistency_fraction", round(regular, 3), p["min_regular_fraction"], True, f"share of intervals within +-{p['regular_tolerance']:.0%} of the median"),
+                indicator("interval_regularity_robust_cv", round(rcv, 4), p["jitter_max_robust_cv"] if jitter_mode else p["max_robust_cv"], True, "1.4826*MAD/median of inter-arrival times (lower = more regular)"),
+                indicator("interval_consistency_fraction", round(regular, 3), p["min_regular_fraction"], True, f"share of intervals within +-{(p['jitter_band'] if jitter_mode else p['regular_tolerance']):.0%} of the median{' (jittered-beacon gate)' if jitter_mode else ''}"),
                 indicator("connection_count", len(fl), p["min_connections"], True, "number of repeated connections observed"),
                 indicator("payload_size_regularity", None if scv == float("inf") else round(scv, 4), p["max_size_cv"], scv <= p["max_size_cv"], "similar bytes per connection (robust CV)"),
                 indicator("rare_destination", len(dst_sources[dst]), 1, rare, "destination contacted by at most one internal host in this capture"),
             ]
-            regularity = clamp(1 - rcv / p["max_robust_cv"])
+            regularity = clamp(1 - rcv / (p["jitter_max_robust_cv"] if jitter_mode else p["max_robust_cv"]))
             fnd = Finding(
                 self.id, f"Beaconing indicators: {src} -> {dst}:{dport}", src, src, [dst], ts[0], fl[-1].last_seen,
                 f"{src} connected to {dst}:{dport}/{proto} {len(fl)} times at a median interval of {med:.1f}s (robust CV {rcv:.3f}). Regular timing is an indicator of automated/periodic communication; benign software behaves similarly.",

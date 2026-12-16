@@ -566,7 +566,10 @@ def test_r008_ignores_few_long_refused_slow_and_allowlisted():
     assert r8.evaluate(ctx_with(ssh_attempts("10.0.0.5", "10.0.0.20", 6)), {}) == []  # a handful of logins
     assert r8.evaluate(ctx_with(ssh_attempts("10.0.0.5", "10.0.0.20", 30, dur=300.0)), {}) == []  # long interactive sessions
     assert r8.evaluate(ctx_with(ssh_attempts("10.0.0.5", "10.0.0.20", 30, state="rejected")), {}) == []  # refused: that is a scan, not a login attempt
-    assert r8.evaluate(ctx_with(ssh_attempts("10.0.0.5", "10.0.0.20", 30, gap=30.0)), {}) == []  # one attempt per 30 s: below the rate
+    assert r8.evaluate(ctx_with(ssh_attempts("10.0.0.5", "10.0.0.20", 30, gap=30.0)), {"slow_enabled": False}) == []  # one attempt per 30 s: below the fast rate
+    # v4 behaviour change, deliberate: 30 short sessions inside the 30-minute slow window ARE reported by the slow pass; 29 are not
+    assert len(r8.evaluate(ctx_with(ssh_attempts("10.0.0.5", "10.0.0.20", 30, gap=30.0)), {})) == 1
+    assert r8.evaluate(ctx_with(ssh_attempts("10.0.0.5", "10.0.0.20", 29, gap=30.0)), {}) == []
     assert r8.evaluate(ctx_with(ssh_attempts("10.0.0.5", "10.0.0.20", 30)), {"allow_sources": ["10.0.0.5"]}) == []  # known automation
     assert r8.evaluate(ctx_with(ssh_attempts("10.0.0.5", "10.0.0.20", 30, port=8080)), {}) == []  # not a login service
 

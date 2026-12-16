@@ -218,6 +218,7 @@ def get_capture(request: Request) -> dict[str, Any]:
     d = _with_job(svc.db, _capture(r))
     if r["status"] == "capturing":
         d["live"] = svc.live.status(r["id"])
+        d["rolling"] = {"interval_seconds": svc.live.rolling_interval(), **(d["stats"].get("rolling") or {}), "error": svc.live.rolling_error(r["id"])}
     return d
 
 

@@ -48,6 +48,16 @@ RECOMMENDATIONS: dict[str, list[str]] = {
         "Identify the process on the host that made the connection or lookup and review the host for compromise.",
         "Search other captures and logs for further contact with the same indicator.",
     ],
+    "TLS client anomaly": [
+        "Identify the program that makes these TLS connections (process list or EDR on the host, or the server names listed in the finding).",
+        "If it is software you know (a developer tool, script, VPN or IoT client), add its JA3 to the knowledge of your team and consider silencing the indicator for this host.",
+        "If you do not recognise the program, treat the host as suspicious and check what the server names resolve to.",
+    ],
+    "External detector alert": [
+        "Open the original alert in Suricata or Zeek (signature text, rule reference, payload where the tool kept it) and judge whether it is a true match.",
+        "Check whether NetShield's own findings for the same host agree; independent agreement raises confidence.",
+        "If the signature is noisy for your network, add it to this rule's ignore list after reviewing several alerts.",
+    ],
     "Traffic anomaly": [
         "Ask the device owner about scheduled jobs, backups or migrations in this period.",
         "Inspect the related flows to see which destinations and protocols changed.",
@@ -57,7 +67,7 @@ RECOMMENDATIONS: dict[str, list[str]] = {
         "Review the related flows; if a rule-based finding is linked, prioritise that evidence.",
     ],
 }
-CATEGORY_PRIORITY = ["Threat-intelligence match", "Man-in-the-middle indicators", "Data exfiltration indicators", "Lateral movement indicators", "Credential attack indicators", "Reconnaissance", "Command and control indicators", "DNS anomaly", "Traffic anomaly", "Behavioural anomaly"]
+CATEGORY_PRIORITY = ["Threat-intelligence match", "External detector alert", "Man-in-the-middle indicators", "Data exfiltration indicators", "Lateral movement indicators", "Credential attack indicators", "Reconnaissance", "Command and control indicators", "DNS anomaly", "TLS client anomaly", "Traffic anomaly", "Behavioural anomaly"]
 
 
 def build_incident(group: Group, category_by_rule: dict[str, str]) -> dict[str, Any]:

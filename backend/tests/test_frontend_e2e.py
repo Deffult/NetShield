@@ -336,3 +336,145 @@ def test_siem_export_download_matches_the_api(pg, scenario_dir: Path):
     expected = sum(1 for i in pg.srv.get(f"{A}/incidents?page_size=200")[1]["items"] if i["risk_score"] >= 60)
     assert len(lines) == expected >= 1  # exactly the incidents at or above the chosen risk
     pg.shot("After downloading CEF with minimum risk 60", "The link reflects the selection; the downloaded file was checked line by line.")
+
+
+def test_import_suricata_alerts_in_ui_and_see_attack_mapping(pg, scenario_dir: Path, tmp_path: Path):
+    """Import a Suricata eve.json for an analyzed capture in the UI; the alert becomes a finding in the scanner's incident, with MITRE ATT&CK chips; the ATT&CK tab lists the rule mapping."""
+    from test_external_alerts import SCANNER, eve
+
+    upload(pg, scenario_dir / "10_mixed.pcap")
+    cap = pg.srv.get(f"{A}/captures?page_size=5")[1]["items"][0]
+    scan_start = next(f for f in pg.srv.get(f"{A}/findings?page_size=200")[1]["items"] if f["rule_id"] == "NS-R001" and f["src_ip"] == SCANNER)["first_seen"]
+    f = tmp_path / "eve.json"
+    f.write_text("\n".join([eve(scan_start + 4, SCANNER, "192.168.1.20", mitre=["T1046"], sev=1), "this line is not json"]))
+    pg.click("tbody tr:first-child button:has-text('Details')")
+    pg.wait_for_selector("#ext-card")
+    assert "Nothing imported" in pg.inner_text("#ext-card")
+    pg.shot("Capture details: external alerts card", "Empty until a Suricata or Zeek file is imported.")
+    pg.set_input_files("#ext-file", str(f))
+    pg.click("#ext-import")
+    pg.wait_for_selector("#ext-msg .notice")
+    msg = pg.inner_text("#ext-msg")
+    assert "Imported 1 suricata alert" in msg and "1 unreadable lines" in msg
+    pg.shot("Import result", "One alert accepted, the malformed line is counted, re-analysis started.")
+    wait_until(lambda: any(x["rule_id"] == "NS-X001" for x in pg.srv.get(f"{A}/findings?page_size=200")[1]["items"]), what="imported alert as a finding")
+    go(pg, "incidents")
+    inc = next(i for i in pg.srv.get(f"{A}/incidents?page_size=50")[1]["items"] if SCANNER in i["src_ips"])
+    go(pg, f"incidents/{inc['id']}")
+    pg.wait_for_selector("h2:has-text('Investigation notes')")
+    assert "T1046" in pg.inner_text("main") and "Network Service Discovery" in pg.inner_text("main")
+    pg.shot("Incident with ATT&CK technique and the imported alert", "The scanner's incident now has NetShield's own finding plus the Suricata alert, and shows T1046.")
+    go(pg, "detection?tab=attack")
+    pg.wait_for_selector("h2:has-text('MITRE ATT&CK mapping')")
+    text = pg.inner_text("main")
+    assert "T1110" in text and "T1557.002" in text and "Rules with no technique mapped" in text and "NS-R006" in text
+    pg.shot("ATT&CK mapping tab", "Only techniques that a shipped rule is consistent with are listed; unmapped rules are named, not hidden.")
+    assert len(pg.problems) == 0, pg.problems
+
+
+def test_notification_channel_in_settings_ui_delivers_a_test_message(pg):
+    """An admin adds a webhook channel in Settings, sends a test message to a real local listener, and sees the delivery in the log; a blocked address is refused with the reason."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    got: list[bytes] = []
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            got.append(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            self.send_response(204)
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        go(pg, "settings")
+        pg.wait_for_selector("#notif-card")
+        assert "No channels yet" in pg.inner_text("#notif-card")
+        pg.shot("Settings: notifications card, empty", "Nothing is sent anywhere until a channel exists.", target=pg.locator("#notif-card"))
+        pg.fill("#nc-name", "metadata-attempt")
+        pg.fill("#nc-url", "http://169.254.169.254/latest")
+        pg.click("#nc-add")
+        pg.wait_for_selector(".toast-error:has-text('not allowed')")
+        pg.shot("Blocked destination refused", "A link-local (cloud metadata) address is rejected with the reason.")
+        pg.fill("#nc-name", "local-siem")
+        pg.fill("#nc-url", f"http://127.0.0.1:{srv.server_address[1]}/in")
+        pg.fill("#nc-secret", "s3cret")
+        pg.click("#nc-add")
+        pg.wait_for_selector("#notif-card td:has-text('local-siem')")
+        pg.click("#notif-card button:has-text('Send test')")
+        pg.wait_for_selector(".toast-success:has-text('Test message delivered')")
+        wait_until(lambda: "delivered" in pg.inner_text("#notif-card"), what="delivery row")
+        assert got and b"netshield.test" in got[0]
+        assert "s3cret" not in pg.inner_text("#notif-card")
+        pg.shot("Channel added and test delivered", "The secret is never displayed again; the delivery log shows the result.", target=pg.locator("#notif-card"))
+    finally:
+        srv.shutdown()
+    assert len(pg.problems) == 1 and "422" in pg.problems[0], pg.problems  # only the blocked address submitted on purpose
+
+
+def test_threat_feed_import_in_ui_drives_an_incident(pg, scenario_dir: Path, tmp_path: Path):
+    """Import a MISP-JSON feed file in the Indicators tab; its entries are listed with the feed as source; analysing a capture that contacts them yields an incident naming the feed."""
+    feed = tmp_path / "misp.json"
+    feed.write_text(json.dumps({"response": [{"Event": {"info": "Test campaign", "Attribute": [{"type": "ip-dst", "value": "203.0.113.66"}, {"type": "domain", "value": "update-check.badcdn.test"},
+                                                                                       {"type": "sha256", "value": "00"}]}}]}))
+    go(pg, "detection?tab=iocs")
+    pg.wait_for_selector("#feed-card")
+    assert "No feeds imported" in pg.inner_text("#feed-card")
+    pg.shot("Indicators tab: feeds card, empty", "NetShield never downloads feeds; the operator imports files.", target=pg.locator("#feed-card"))
+    pg.fill("#feed-name", "campaign-x")
+    pg.set_input_files("#feed-file", str(feed))
+    pg.click("#feed-import")
+    pg.wait_for_selector("#feed-msg .notice")
+    msg = pg.inner_text("#feed-msg")
+    assert "2 added" in msg and "1 of other types ignored" in msg and "misp" in msg
+    wait_until(lambda: "campaign-x" in pg.inner_text("#feed-card"), what="feed listed")
+    pg.shot("Feed imported", "Two indicators added; the hash is reported as an ignored type, not silently dropped.", target=pg.locator("#feed-card"))
+    wait_until(lambda: "campaign-x" in pg.inner_text("main tbody"), what="indicator rows with source")
+    pg.shot("Indicators now list their source feed", "The Source column says which feed each entry came from.")
+    upload(pg, scenario_dir / "16_ioc_contact.pcap")
+    go(pg, "incidents")
+    wait_until(lambda: "Threat-intelligence match" in pg.inner_text("main"), what="the feed-driven incident")
+    pg.click("main tbody tr:first-child")
+    pg.wait_for_selector("h2:has-text('Investigation notes')")
+    api_inc = next(i for i in pg.srv.get(f"{A}/incidents?page_size=50")[1]["items"] if i["category"] == "Threat-intelligence match")
+    assert "[campaign-x] Test campaign" in json.dumps(pg.srv.get(f"{A}/incidents/{api_inc['id']}")[1]["evidence"]["findings"])  # the evidence itself names the feed
+    pg.shot("Incident from the imported feed", "The evidence names the feed that listed the indicator.")
+    assert not pg.problems, pg.problems
+
+
+def test_tls_clients_tab_shows_fingerprint_inventory(pg, scenario_dir: Path):
+    """After analysing a capture with TLS handshakes, the Traffic Explorer 'TLS clients' tab lists each JA3 with its hosts and server names; the rare client's fingerprint has a single host."""
+    upload(pg, scenario_dir / "19_tls_fingerprints.pcap")
+    go(pg, "traffic?tab=tls")
+    pg.wait_for_selector("table[aria-label='TLS client fingerprints'], table:has(th:has-text('JA3'))")
+    rows_ = [r.split("\t") for r in rows(pg)]
+    assert len(rows_) == 3, rows_
+    hosts = sorted(int(r[1]) for r in rows_)
+    assert hosts == [1, 2, 3], hosts
+    assert any("192.168.1.15" in r[3] for r in rows_ if r[1].strip() == "1")
+    assert "example.test" in pg.inner_text("main") and "api.example.test" in pg.inner_text("main")
+    pg.shot("TLS clients tab", "Three fingerprints: two shared by several hosts and one used by a single host (the unusual client).")
+    assert not pg.problems, pg.problems
+
+
+def test_live_capture_panel_shows_interim_analysis_and_incident_link(pg, tmp_path: Path):
+    """While a (simulated) capture is still running the Live capture panel reports the rolling analysis and links to the interim incidents."""
+    from test_rolling_live import build_files, start_fake_live
+    full, early_size, _ = build_files(tmp_path)
+    live_file = tmp_path / "growing.pcap"
+    live_file.write_bytes(full.read_bytes()[:early_size])
+    cid = start_fake_live(pg.srv, live_file)
+    assert pg.srv.app.state.svc.live.rolling_tick() == [cid]
+    go(pg, "capture")
+    pg.wait_for_selector("#roll-view", timeout=15000)
+    txt = pg.inner_text("main")
+    assert "Interim analysis" in txt and "run 1" in txt and "interim" in txt
+    pg.shot("Live capture with interim analysis", "The capture is still running; the panel shows the rolling analysis (run count, incidents and findings so far) and a button to view the interim incidents.")
+    pg.click("#roll-view")
+    wait_until(lambda: len(rows(pg)) >= 1, 15, "the interim incident is listed")
+    pg.shot("Interim incident while capturing", "The incident created by the rolling analysis is already in the Incidents list although the capture has not finished.")
+    assert not pg.problems, pg.problems

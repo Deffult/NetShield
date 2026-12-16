@@ -10,6 +10,7 @@ from ..collectors.live import LiveCaptureManager
 from ..core.config import Settings
 from ..database.db import Database, dumps, loads
 from .auth import AuthService
+from .notify import Notifier
 from .analysis import AnalysisService, seed_rules
 
 log = logging.getLogger("netshield.services")
@@ -28,7 +29,9 @@ class Services:
             self.db.execute("INSERT INTO projects(name,description,created_at,updated_at) VALUES (?,?,?,?)", ("Default", "Default project", now, now))
         self.auth = AuthService(self.db, settings)
         self.analysis = AnalysisService(self.db, settings)
-        self.live = LiveCaptureManager(self.db, settings, on_finished=self._analyze_live)
+        self.notifier = Notifier(self.db)
+        self.analysis.on_complete = self.notifier.after_analysis
+        self.live = LiveCaptureManager(self.db, settings, on_finished=self._analyze_live, on_rolling=self.analysis.rolling)
         self._recover_jobs()
         self.live.start_monitor()
         days = self.get_settings()["retention_days"]

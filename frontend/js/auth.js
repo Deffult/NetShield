@@ -51,6 +51,9 @@ export function showLogin(message) {
     document.querySelectorAll(".auth-wrap").forEach((n) => n.remove());
     const user = h("input", { type: "text", id: "login-user", autocomplete: "username", required: true, autofocus: true });
     const pass = h("input", { type: "password", id: "login-pass", autocomplete: "current-password", required: true });
+    const otp = h("input", { type: "text", id: "login-otp", autocomplete: "one-time-code", inputmode: "numeric", maxlength: "20" });
+    const otpField = field("Verification code", otp, "From your authenticator app, or a recovery code.");
+    otpField.hidden = true;
     const err = h("p", { class: "form-error", role: "alert" }, message || "");
     const btn = h("button", { class: "btn btn-primary", type: "submit" }, "Sign in");
     const wrap = h("div", { class: "auth-wrap" });
@@ -60,20 +63,22 @@ export function showLogin(message) {
       err.textContent = "";
       btn.disabled = true;
       try {
-        const r = await post("/auth/login", { username: user.value.trim(), password: pass.value });
+        const r = await post("/auth/login", { username: user.value.trim(), password: pass.value, otp: otp.value.trim() });
         Object.assign(session, { username: r.username, role: r.role, authEnabled: true, mustChange: !!r.must_change });
         if (r.must_change) {
           clear(wrap).append(h("div", { class: "card auth-form-wrap" }, passwordForm({ title: "Set a new password", intro: "This account must choose its own password before it can be used.", submitLabel: "Set password", onDone: finish })));
         } else finish();
       } catch (ex) {
+        if (ex.code === "mfa_required") { otpField.hidden = false; otp.focus(); err.textContent = "Enter the verification code from your authenticator app."; btn.disabled = false; return; }
         err.textContent = ex.status === 429 ? `${ex.message}` : ex.message;
-        pass.value = "";
+        if (otpField.hidden) pass.value = "";
+        otp.value = "";
         btn.disabled = false;
       }
     } },
       h("div", { class: "brand" }, h("svg", { viewBox: "0 0 32 32", width: 28, height: 28, "aria-hidden": "true" }, h("path", { d: "M16 2 4 7v9c0 7 5 12 12 14 7-2 12-7 12-14V7z", fill: "currentColor" })), h("span", {}, "NetShield")),
       h("h1", {}, "Sign in"), h("p", { class: "hint" }, "Network threat detection & investigation. Sessions end after inactivity limits set by the administrator."),
-      field("Username", user), field("Password", pass), err, h("div", { class: "row end" }, btn));
+      field("Username", user), field("Password", pass), otpField, err, h("div", { class: "row end" }, btn));
     wrap.append(form);
     document.body.append(wrap);
     user.focus();
@@ -96,3 +101,47 @@ export async function signOut() {
 }
 
 export const readOnlyNote = (text) => h("p", { class: "readonly-note" }, text);
+
+// Two-step verification (TOTP). Enrolment shows the secret as text and as an otpauth:// URI; no QR image is drawn (no library, nothing leaves the page).
+export function mfaCard() {
+  const card = h("section", { class: "card", id: "mfa-card", style: { marginTop: "14px", maxWidth: "460px" } });
+  async function load() {
+    clear(card).append(h("h2", {}, "Two-step verification"));
+    let st;
+    try { st = await get("/auth/mfa"); } catch (e) { card.append(h("p", { class: "form-error" }, e.message)); return; }
+    if (st.enabled) return enabledView(st);
+    card.append(h("p", { class: "hint" }, "Add a time-based code (TOTP) from an authenticator app as a second step at sign-in."), h("button", { class: "btn", id: "mfa-start", onclick: start }, "Set up two-step verification"));
+  }
+  async function start() {
+    const s = await post("/auth/mfa/setup", {});
+    const code = h("input", { type: "text", id: "mfa-code", inputmode: "numeric", maxlength: "10", autocomplete: "off" });
+    const err = h("p", { class: "form-error", role: "alert" });
+    clear(card).append(h("h2", {}, "Set up two-step verification"),
+      h("p", {}, "In your authenticator app choose 'enter a setup key' and type this key (time-based, 6 digits, 30 s):"),
+      h("p", {}, h("code", { id: "mfa-secret" }, s.secret)),
+      h("p", { class: "hint" }, "Or open this link on the device that has the app: ", h("a", { href: s.otpauth_uri }, "otpauth link")),
+      field("Code from the app", code), err,
+      h("div", { class: "row end" }, h("button", { class: "btn", onclick: load }, "Cancel"), h("button", { class: "btn btn-primary", id: "mfa-confirm", onclick: async () => {
+        err.textContent = "";
+        try { const r = await post("/auth/mfa/enable", { code: code.value.trim() }); showCodes(r.recovery_codes); } catch (e) { err.textContent = e.message; }
+      } }, "Turn on")));
+  }
+  function showCodes(codes) {
+    clear(card).append(h("h2", {}, "Two-step verification is on"),
+      h("p", {}, "Save these recovery codes now. Each works once if you lose the device. They are not shown again."),
+      h("pre", { id: "mfa-codes" }, codes.join("\n")), h("div", { class: "row end" }, h("button", { class: "btn", id: "mfa-done", onclick: load }, "I saved them")));
+  }
+  function enabledView(st) {
+    const pw = h("input", { type: "password", id: "mfa-off-pw", autocomplete: "current-password" });
+    const code = h("input", { type: "text", id: "mfa-off-code", autocomplete: "off" });
+    const err = h("p", { class: "form-error", role: "alert" });
+    card.append(h("p", {}, h("span", { class: "badge st-resolved" }, "on"), ` ${st.recovery_codes_left} recovery code(s) left.`),
+      h("p", { class: "hint" }, "To turn it off, confirm your password and a current code."), field("Password", pw), field("Code or recovery code", code), err,
+      h("div", { class: "row end" }, h("button", { class: "btn btn-danger", id: "mfa-off", onclick: async () => {
+        err.textContent = "";
+        try { await post("/auth/mfa/disable", { password: pw.value, code: code.value.trim() }); toast("Two-step verification turned off", "success"); load(); } catch (e) { err.textContent = e.message; }
+      } }, "Turn off")));
+  }
+  load();
+  return card;
+}

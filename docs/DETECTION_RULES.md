@@ -63,7 +63,7 @@ All thresholds are editable per project on the **Threat Detection → Rules** pa
 
 **What it looks for.** Unusual DNS behaviour from one client: high query rate, high NXDOMAIN ratio, many unique subdomains of one domain, very long names, high-entropy labels. At least two independent indicators are required.
 
-**Logic.** Per client and window, five indicators are evaluated: query rate, NXDOMAIN ratio, unique subdomains of one base domain, long names, high-entropy labels. **At least `min_indicators` (2) must hold.** Name length alone never triggers.
+**Logic.** Per client and window, five indicators are evaluated: query rate, NXDOMAIN ratio, unique subdomains of one base domain, long names, high-entropy labels. **At least `min_indicators` (2) must hold.** Name length alone never triggers. **Slow pass (`slow_enabled`):** for sources not already flagged, per (client, base domain), a sliding `slow_window_seconds` window; fires when it holds >= `slow_min_unique_subdomains` unique names **and** >= `min_entropy_share` of them have a high-entropy first label. Volume of unique names alone (CDNs, blocklists) never fires. Designed for tunnelling that stays below the per-window rate.
 
 **Default parameters** (`default_params`):
 
@@ -80,7 +80,10 @@ All thresholds are editable per project on the **Threat Detection → Rules** pa
   "entropy_threshold": 3.3,
   "min_entropy_label_length": 16,
   "min_entropy_share": 0.5,
-  "min_indicators": 2
+  "min_indicators": 2,
+  "slow_enabled": true,
+  "slow_window_seconds": 1800.0,
+  "slow_min_unique_subdomains": 60
 }
 ```
 
@@ -93,7 +96,7 @@ All thresholds are editable per project on the **Threat Detection → Rules** pa
 
 **What it looks for.** Repeated connections from one host to one destination:port at statistically regular intervals (low robust coefficient of variation of inter-arrival times).
 
-**Logic.** Per (source, destination, port) with >= `min_connections` connections: robust CV (MAD-based) of inter-arrival times <= `max_robust_cv`, **and** at least `min_regular_fraction` of intervals within `regular_tolerance` of the median (guards against chance clusters), with a benign-port exclusion list. Size consistency and destination rarity adjust confidence only.
+**Logic.** Per (source, destination, port) with >= `min_connections` connections: robust CV (MAD-based) of inter-arrival times <= `max_robust_cv`, **and** at least `min_regular_fraction` of intervals within `regular_tolerance` of the median (guards against chance clusters), with a benign-port exclusion list. Size consistency and destination rarity adjust confidence only. **Jitter gate (`jitter_enabled`):** if the strict gate fails, a run of at least `jitter_min_connections` connections is still accepted when robust CV <= `jitter_max_robust_cv`, >= `jitter_min_fraction` of intervals lie within +-`jitter_band` of the median, **and** transfer sizes are uniform (`max_size_cv`). Aimed at beacons with random jitter; human browsing has heavy-tailed gaps and varied sizes.
 
 **Default parameters** (`default_params`):
 
@@ -106,6 +109,11 @@ All thresholds are editable per project on the **Threat Detection → Rules** pa
   "regular_tolerance": 0.2,
   "min_regular_fraction": 0.8,
   "max_size_cv": 0.25,
+  "jitter_enabled": true,
+  "jitter_min_connections": 20,
+  "jitter_band": 0.5,
+  "jitter_min_fraction": 0.9,
+  "jitter_max_robust_cv": 0.4,
   "benign_ports": [
     53,
     67,
@@ -183,7 +191,7 @@ All thresholds are editable per project on the **Threat Detection → Rules** pa
 
 **What it looks for.** An internal host sends a large volume to one external host, far more than it receives back, in a sustained transfer.
 
-**Logic.** Per (internal source, external destination), TCP flows are merged into sessions separated by `session_gap_seconds`. Fires when a session's outbound bytes >= `min_out_bytes`, the outbound:inbound ratio >= `min_out_in_ratio` and the session lasts >= `min_duration_seconds`. Destinations in `allow_destinations` are skipped. Many small uploads or uploads split across destinations stay below the threshold.
+**Logic.** Per (internal source, external destination), TCP flows are merged into sessions separated by `session_gap_seconds`. Fires when a session's outbound bytes >= `min_out_bytes`, the outbound:inbound ratio >= `min_out_in_ratio` and the session lasts >= `min_duration_seconds`. Destinations in `allow_destinations` are skipped. Many small uploads or uploads split across destinations stay below the threshold. **Aggregate pass (`agg_enabled`):** per internal source (not allow-listed via `allow_sources`/`allow_destinations`) and not already flagged, within `agg_window_seconds`: destinations that each received >= `agg_min_dest_bytes` count; fires when >= `agg_min_destinations` such destinations together received >= `agg_min_total_bytes`, the out/in ratio is >= `min_out_in_ratio`, and no single destination reaches `min_out_bytes` (otherwise the per-destination pass owns it).
 
 **Default parameters** (`default_params`):
 
@@ -193,7 +201,13 @@ All thresholds are editable per project on the **Threat Detection → Rules** pa
   "min_out_in_ratio": 8.0,
   "session_gap_seconds": 300.0,
   "min_duration_seconds": 10.0,
-  "allow_destinations": []
+  "allow_destinations": [],
+  "agg_enabled": true,
+  "agg_window_seconds": 1800.0,
+  "agg_min_destinations": 3,
+  "agg_min_total_bytes": 25000000,
+  "agg_min_dest_bytes": 1000000,
+  "allow_sources": []
 }
 ```
 
@@ -206,7 +220,7 @@ All thresholds are editable per project on the **Threat Detection → Rules** pa
 
 **What it looks for.** Many short, completed connections from one source to the same login service (SSH, RDP, SMB, FTP, ...) of one host within minutes.
 
-**Logic.** Per (source, target host, authentication port): within `window_seconds` at least `min_attempts` connections, of which >= `min_short_ratio` are short-lived and >= `min_completed_ratio` completed the TCP handshake (a rejected/unanswered burst is a scan, not a credential attack). Sources in `allow_sources` are skipped. Slower guessing evades it.
+**Logic.** Per (source, target host, authentication port): within `window_seconds` at least `min_attempts` connections, of which >= `min_short_ratio` are short-lived and >= `min_completed_ratio` completed the TCP handshake (a rejected/unanswered burst is a scan, not a credential attack). Sources in `allow_sources` are skipped. Slower guessing evades it. **Slow pass (`slow_enabled`):** episodes of >= `slow_min` attempts within `slow_window_seconds` that do not overlap a fast episode, subject to the same short-session and completed-ratio gates.
 
 **Default parameters** (`default_params`):
 
@@ -231,7 +245,10 @@ All thresholds are editable per project on the **Threat Detection → Rules** pa
   "max_session_seconds": 10.0,
   "min_short_ratio": 0.8,
   "min_completed_ratio": 0.6,
-  "allow_sources": []
+  "allow_sources": [],
+  "slow_enabled": true,
+  "slow_window_seconds": 1800.0,
+  "slow_min": 30
 }
 ```
 
@@ -244,7 +261,7 @@ All thresholds are editable per project on the **Threat Detection → Rules** pa
 
 **What it looks for.** An internal host completes administrative-protocol sessions (SMB, RDP, SSH, WinRM, ...) with several different internal hosts within minutes.
 
-**Logic.** Per source: within `window_seconds` at least `min_hosts` distinct internal hosts reached on administrative ports (SMB, RDP, WinRM, SSH, ...) with >= `min_completed_ratio` completed handshakes. Sources in `allow_sources` (admin or management hosts) are skipped.
+**Logic.** Per source: within `window_seconds` at least `min_hosts` distinct internal hosts reached on administrative ports (SMB, RDP, WinRM, SSH, ...) with >= `min_completed_ratio` completed handshakes. Sources in `allow_sources` (admin or management hosts) are skipped. **Slow pass (`slow_enabled`):** episodes reaching >= `slow_min` distinct hosts within `slow_window_seconds` that do not overlap a fast episode, with the same completed-ratio gate. `allow_sources` still applies.
 
 **Default parameters** (`default_params`):
 
@@ -264,7 +281,10 @@ All thresholds are editable per project on the **Threat Detection → Rules** pa
   "min_hosts": 5,
   "min_completed_ratio": 0.6,
   "min_services": 1,
-  "allow_sources": []
+  "allow_sources": [],
+  "slow_enabled": true,
+  "slow_window_seconds": 3600.0,
+  "slow_min": 6
 }
 ```
 
@@ -287,7 +307,70 @@ All thresholds are editable per project on the **Threat Detection → Rules** pa
 }
 ```
 
-**Limitations.** A deterministic lookup: it is exactly as good as the list. Stale or over-broad entries (shared hosting, CDN addresses, parent domains) cause false positives; entries you do not have cannot match. DNS over HTTPS/TLS hides queried names; only IP contact is then visible. A match shows contact, not compromise.
+**Limitations.** A deterministic lookup: it is exactly as good as the list. Stale or over-broad entries (shared hosting, CDN addresses, parent domains) cause false positives; entries you do not have cannot match. DNS over HTTPS/TLS hides queried names (a TLS server name is still seen unless the hello is split across segments, uses ECH, or is QUIC); only IP contact may then be visible. A match shows contact, not compromise.
+
+## NS-R011 - TLS client fingerprint
+
+- **Category:** TLS client anomaly
+- **Default severity:** low
+
+**What it looks for.** An internal host used a TLS client fingerprint (JA3) that the operator listed as bad, or a fingerprint that no other internal host uses although many hosts speak TLS (unusual client software).
+
+**Logic.** Every TLS ClientHello that fits in one TCP segment is parsed (no reassembly, no QUIC) into a JA3 hash (GREASE removed), SNI, version and ALPN. A fingerprint in `known_bad_ja3` fires with rule severity high (risk reaches medium or above). With `rare_enabled`, a fingerprint seen from <= `rare_max_devices` device, with >= `rare_min_handshakes` handshakes, while >= `rare_min_devices` devices are present in the capture, fires as low severity (risk stays below 40). A JA3 identifies a TLS *client implementation*, not intent: updated browsers, scripts and security tools all differ.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "known_bad_ja3": [],
+  "rare_enabled": true,
+  "rare_min_devices": 5,
+  "rare_min_handshakes": 5,
+  "rare_max_devices": 1
+}
+```
+
+**Limitations.** Only ClientHellos that fit in one TCP segment are fingerprinted (no reassembly, no QUIC); ECH hides the server name. A JA3 identifies client software, not intent: developer tools, scripts, IoT devices, VPN clients and updated browsers all produce 'rare' fingerprints, so the rare-client indicator is a low-severity lead, never a verdict. NetShield ships no list of malicious fingerprints (they go stale and collide with legitimate software); you supply `known_bad_ja3` from a source you trust. Evaluation of this rule used only synthetic hellos.
+
+## NS-X001 - Suricata alerts (imported)
+
+- **Category:** External detector alert
+- **Default severity:** medium
+
+**What it looks for.** Alerts from a Suricata eve.json file imported for this capture, grouped per host and signature.
+
+**Logic.** Not a traffic rule. Alerts imported from a Suricata `eve.json` for this capture are grouped per (host, signature id, signature). The host is the internal side of the alert (the victim for an inbound attack). Magnitude comes from Suricata's own severity (1 high to 3 low), breadth from the number of peers, and technique ids in the alert metadata are shown as ATT&CK chips. `ignore_signatures` (sids or exact signature text) silences noisy signatures; `min_alerts` raises the bar. NetShield does not verify the match.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "ignore_signatures": [],
+  "min_alerts": 1
+}
+```
+
+**Limitations.** NetShield trusts the file: it cannot tell whether the alert was a true match, and quality depends on the Suricata ruleset and version that produced it. Alerts whose timestamps fall outside the capture window are rejected at import. Signature-based detection sees what its rules describe and nothing else.
+
+## NS-X002 - Zeek notices (imported)
+
+- **Category:** External detector alert
+- **Default severity:** medium
+
+**What it looks for.** Notices and Intel-framework matches from a Zeek notice.log or intel.log imported for this capture, grouped per host and note type.
+
+**Logic.** Not a traffic rule. Records from a Zeek `notice.log` (JSON or TSV) or `intel.log` imported for this capture are grouped per (host, note). Same scoring approach and `ignore_signatures` / `min_alerts` parameters as NS-X001; Zeek notices carry no severity, so all score as medium. Other Zeek logs are not read.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "ignore_signatures": [],
+  "min_alerts": 1
+}
+```
+
+**Limitations.** Only notice.log and intel.log are read; Zeek's conn, dns and other logs are not analysed here. Zeek notices vary widely in meaning (a scan notice and a certificate-expiry notice score alike), so tune with the ignore list.
 
 ## NS-B001 - Behavioural baseline deviation
 

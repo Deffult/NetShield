@@ -8,10 +8,12 @@ from pydantic import BaseModel, Field
 from starlette.requests import Request
 
 from ....database.db import dumps, loads
-from ....detection.engine import RULES_BY_ID
+from ....detection.engine import ALL_RULES, RULES_BY_ID
+from ....detection.mitre import coverage, techniques_for
 from ....investigation.evidence import finding_row, flow_row
 from ....processing.normalizer import ip_scope
-from ..common import ApiError, Query, not_found, paged, path_id, qfloat, qstr, route, services
+from ....services.analysis import load_rule_config
+from ..common import ApiError, Query, not_found, paged, path_id, qfloat, qint, qstr, route, services
 
 FLOW_SORT = {"time": "first_seen", "bytes": "bytes_fwd+bytes_rev", "packets": "packets_fwd+packets_rev", "src": "src_ip", "dst": "dst_ip", "dport": "dst_port", "proto": "proto", "duration": "last_seen-first_seen"}
 
@@ -135,6 +137,11 @@ def get_finding(request: Request) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- rules
+@route("GET", "/mitre/coverage", "MITRE ATT&CK techniques the shipped rules are consistent with (not a claim of matrix coverage)", "Detection")
+def mitre_coverage(request: Request) -> dict[str, Any]:
+    return coverage({r.id: r.name for r in ALL_RULES})
+
+
 def _rule(r: Any) -> dict[str, Any]:
     d = dict(r)
     d["enabled"] = bool(d["enabled"])
@@ -142,6 +149,7 @@ def _rule(r: Any) -> dict[str, Any]:
     impl = RULES_BY_ID.get(d["id"])
     d["default_params"] = impl.default_params if impl else {}
     d["limitations"] = impl.limitations if impl else ""
+    d["mitre"] = techniques_for(d["id"])
     return d
 
 
@@ -193,3 +201,31 @@ def patch_rule(request: Request, body: RulePatch) -> dict[str, Any]:
     db.execute("UPDATE detection_rules SET enabled=?, severity=?, params=?, updated_at=? WHERE id=?", (enabled, sev, dumps(params), time.time(), rid))
     db.audit("user", "rule.update", f"rule:{rid}", body.model_dump(exclude_none=True))
     return _rule(db.one("SELECT * FROM detection_rules WHERE id=?", (rid,)))
+
+
+@route("GET", "/tls/fingerprints", "TLS client fingerprint (JA3) inventory: which hosts use which fingerprint and which server names they contact", "Traffic")
+def tls_fingerprints(request: Request) -> dict[str, Any]:
+    svc = services(request)
+    db = svc.db
+    cap, proj = qint(request, "capture_id", None, 1), qint(request, "project_id", None, 1)
+    conds, params = [], []
+    if cap:
+        conds.append("t.capture_id = ?")
+        params.append(cap)
+    if proj:
+        conds.append("c.project_id = ?")
+        params.append(proj)
+    where = ("WHERE " + " AND ".join(conds)) if conds else ""
+    rows = db.query(f"SELECT t.* FROM tls_clients t JOIN capture_sessions c ON c.id = t.capture_id {where}", params)
+    cfg = load_rule_config(db).get("NS-R011", {})
+    bad = {str(x).lower() for x in (cfg.get("params") or {}).get("known_bad_ja3", [])}
+    agg: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        a = agg.setdefault(r["ja3"], {"ja3": r["ja3"], "hosts": set(), "handshakes": 0, "first_seen": r["first_seen"], "last_seen": r["last_seen"], "server_names": set()})
+        a["hosts"].add(r["src_ip"])
+        a["handshakes"] += r["handshakes"]
+        a["first_seen"], a["last_seen"] = min(a["first_seen"], r["first_seen"]), max(a["last_seen"], r["last_seen"])
+        a["server_names"].update(loads(r["server_names"], []))
+    items = sorted(({**a, "hosts": sorted(a["hosts"])[:20], "host_count": len(a["hosts"]), "server_names": sorted(a["server_names"])[:8], "known_bad": a["ja3"] in bad} for a in agg.values()),
+                   key=lambda x: (-x["known_bad"], x["host_count"], -x["handshakes"]))
+    return {"items": items, "total": len(items), "note": "A JA3 identifies client software behaviour, not intent. Many programs share one value and one program changes it between versions."}

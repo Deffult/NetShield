@@ -25,6 +25,7 @@ class Packet:
     icmp_type: int | None = None
     dns: dict[str, Any] | None = None
     arp: dict[str, Any] | None = None
+    tls: dict[str, Any] | None = None  # parsed ClientHello (ja3, sni) when this TCP segment carries one
     iface: str = ""
     source: str = ""
     warnings: list[str] = field(default_factory=list)

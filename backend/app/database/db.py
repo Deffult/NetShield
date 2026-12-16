@@ -17,7 +17,7 @@ from typing import Any, Iterable, Iterator
 
 from ..core.security import CURRENT_ACTOR
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
@@ -193,7 +193,13 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL CHECK (role IN ('viewer','analyst','admin')),
   enabled INTEGER NOT NULL DEFAULT 1,
   must_change INTEGER NOT NULL DEFAULT 0,
-  created_at REAL NOT NULL, last_login REAL
+  created_at REAL NOT NULL, last_login REAL,
+  totp_secret TEXT NOT NULL DEFAULT '', totp_enabled INTEGER NOT NULL DEFAULT 0, totp_last_step INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL, used_at REAL
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
@@ -206,8 +212,42 @@ CREATE TABLE IF NOT EXISTS iocs (
   kind TEXT NOT NULL CHECK (kind IN ('ip','domain')),
   value TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
   added_by TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL,
+  feed TEXT NOT NULL DEFAULT '', expires_at REAL,
   UNIQUE(kind, value)
 );
+CREATE INDEX IF NOT EXISTS idx_iocs_feed ON iocs(feed);
+CREATE TABLE IF NOT EXISTS ioc_feeds (
+  name TEXT PRIMARY KEY, format TEXT NOT NULL, ttl_days INTEGER NOT NULL, imported_at REAL NOT NULL, imported_by TEXT NOT NULL DEFAULT '',
+  parsed INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0, skipped_existing INTEGER NOT NULL DEFAULT 0, invalid INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS tls_clients (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  capture_id INTEGER NOT NULL REFERENCES capture_sessions(id) ON DELETE CASCADE,
+  src_ip TEXT NOT NULL, ja3 TEXT NOT NULL, handshakes INTEGER NOT NULL, servers INTEGER NOT NULL,
+  first_seen REAL NOT NULL, last_seen REAL NOT NULL, server_names TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX IF NOT EXISTS idx_tls_capture ON tls_clients(capture_id, ja3);
+CREATE TABLE IF NOT EXISTS notification_channels (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK (kind IN ('webhook','syslog','email')),
+  config TEXT NOT NULL, min_risk REAL NOT NULL DEFAULT 70, enabled INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL, updated_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notification_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  channel_id INTEGER NOT NULL REFERENCES notification_channels(id) ON DELETE CASCADE,
+  incident_id INTEGER, kind TEXT NOT NULL, ts REAL NOT NULL, ok INTEGER NOT NULL DEFAULT 0, detail TEXT NOT NULL DEFAULT '',
+  UNIQUE(channel_id, incident_id)
+);
+CREATE TABLE IF NOT EXISTS external_alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  capture_id INTEGER NOT NULL REFERENCES capture_sessions(id) ON DELETE CASCADE,
+  source TEXT NOT NULL CHECK (source IN ('suricata','zeek')),
+  ts REAL NOT NULL, src_ip TEXT NOT NULL, dst_ip TEXT NOT NULL, dst_port INTEGER, proto TEXT NOT NULL DEFAULT '',
+  signature TEXT NOT NULL, sid TEXT NOT NULL DEFAULT '', severity INTEGER NOT NULL DEFAULT 2, category TEXT NOT NULL DEFAULT '',
+  mitre TEXT NOT NULL DEFAULT '[]', imported_by TEXT NOT NULL DEFAULT '', imported_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_extalerts_capture ON external_alerts(capture_id, source);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at REAL NOT NULL
 );
@@ -233,9 +273,23 @@ class Database:
             self._local.conn = c
         return c
 
+    @staticmethod
+    def _migrate(c: sqlite3.Connection) -> None:
+        """Upgrade databases created by an older version (runs before the schema script, which is idempotent for new tables)."""
+        cols = {r[1] for r in c.execute("PRAGMA table_info(iocs)")}
+        if cols and "feed" not in cols:  # v1 -> v2: indicators can belong to an imported feed and expire
+            c.execute("ALTER TABLE iocs ADD COLUMN feed TEXT NOT NULL DEFAULT ''")
+            c.execute("ALTER TABLE iocs ADD COLUMN expires_at REAL")
+        ucols = {r[1] for r in c.execute("PRAGMA table_info(users)")}
+        if ucols and "totp_secret" not in ucols:  # v2 -> v3: optional TOTP second factor
+            c.execute("ALTER TABLE users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT ''")
+            c.execute("ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0")
+            c.execute("ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0")
+
     def init_schema(self) -> None:
         c = self.conn()
         with self._write_lock:
+            self._migrate(c)
             c.executescript(SCHEMA)
             c.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 

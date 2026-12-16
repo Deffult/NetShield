@@ -31,6 +31,9 @@ make run                # NetShield on http://127.0.0.1:8000
 | `15_arp_attacker_first.pcap` | the attacker announces first | NS-R005 names the attacker |
 | `16_ioc_contact.pcap` | contacts 203.0.113.66 and update-check.badcdn.test | NS-R010 only after adding both as indicators (Detection -> Indicators) |
 | `17_benign_symmetric_transfer.pcap`, `18_benign_admin_work.pcap` | large two-way transfer; admin host on SMB/RDP | **no findings** (benign) |
+| `19_tls_fingerprints.pcap` | three TLS clients, one rare | **NS-R011** on 192.168.1.15 only (low) |
+| `20_benign_tls_shared.pcap` | TLS clients shared by many hosts | **no findings** (benign) |
+| `21_tls_sni_ioc.pcap` | HTTPS to a listed domain, no DNS | **NS-R010** via SNI (after adding the domain as an IOC) |
 
 ## 1. Walkthrough in the UI
 

@@ -200,7 +200,10 @@ def pg(request, browser, server):  # type: ignore[no-untyped-def]
         d = EVIDENCE_DIR / "shots" / re.sub(r"[^A-Za-z0-9_]+", "_", request.node.name)
         d.mkdir(parents=True, exist_ok=True)
         name = f"{len(steps) + 1:02d}-{re.sub(r'[^a-z0-9]+', '-', label.lower()).strip('-')}.png"
-        (target or page).screenshot(path=str(d / name), full_page=full)
+        if target is not None and hasattr(target, "bounding_box") and not hasattr(target, "goto"):
+            target.screenshot(path=str(d / name))  # a Locator element screenshot has no full_page option
+        else:
+            (target or page).screenshot(path=str(d / name), full_page=full)
         steps.append({"label": label, "note": note, "file": str((d / name).relative_to(EVIDENCE_DIR))})
 
     page.shot = shot

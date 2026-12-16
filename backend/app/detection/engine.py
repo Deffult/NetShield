@@ -13,6 +13,8 @@ from .rules.beaconing import Beaconing
 from .rules.behavioral import BehavioralDeviation
 from .rules.dns_anomaly import DnsAnomaly
 from .rules.exfiltration import Exfiltration
+from .rules.tls_client import TlsClient
+from .rules.external import SuricataAlerts, ZeekNotices
 from .rules.ioc_match import IocMatch
 from .rules.scans import HostScan, PortScan
 from .rules.traffic_anomaly import TrafficAnomaly
@@ -20,7 +22,7 @@ from .scoring import band, score_finding
 
 log = logging.getLogger("netshield.detection")
 
-ALL_RULES: list[Rule] = [PortScan(), HostScan(), DnsAnomaly(), Beaconing(), ArpSpoof(), TrafficAnomaly(), Exfiltration(), BruteForce(), LateralMovement(), IocMatch(), BehavioralDeviation()]
+ALL_RULES: list[Rule] = [PortScan(), HostScan(), DnsAnomaly(), Beaconing(), ArpSpoof(), TrafficAnomaly(), Exfiltration(), BruteForce(), LateralMovement(), IocMatch(), TlsClient(), SuricataAlerts(), ZeekNotices(), BehavioralDeviation()]
 RULES_BY_ID = {r.id: r for r in ALL_RULES}
 
 

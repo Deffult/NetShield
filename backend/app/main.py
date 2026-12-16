@@ -17,7 +17,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .api.v1 import common
-from .api.v1.endpoints import auth_users, export, incidents_reports, iocs, projects_captures, system, traffic_detection  # noqa: F401  (register routes)
+from .api.v1.endpoints import auth_users, export, external_alerts, incidents_reports, notifications, iocs, projects_captures, system, traffic_detection  # noqa: F401  (register routes)
 from .core.config import Settings, get_settings
 from .services.container import Services
 
@@ -28,7 +28,8 @@ CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; 
 
 
 class SecurityHeadersMiddleware:
-    def __init__(self, app: ASGIApp):
+    def __init__(self, app: ASGIApp, hsts: bool = False):
+        self.hsts = hsts
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -43,6 +44,8 @@ class SecurityHeadersMiddleware:
                     h.setdefault(k, v)
                 if b"content-security-policy" not in h:
                     h[b"content-security-policy"] = CSP.encode()
+                if self.hsts:
+                    h.setdefault(b"strict-transport-security", b"max-age=31536000")
                 message["headers"] = list(h.items())
             await send(message)
 
@@ -59,7 +62,7 @@ class BodyLimitMiddleware:
         if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
             await self.app(scope, receive, send)
             return
-        is_upload = scope["path"].endswith("/captures/upload")
+        is_upload = scope["path"].endswith(("/captures/upload", "/external-alerts", "/iocs/feeds"))
         limit = self.upload_limit + 1_000_000 if is_upload else self.default_limit
         for k, v in scope.get("headers", []):
             if k == b"content-length":
@@ -106,6 +109,9 @@ def create_app(settings: Settings | None = None) -> Starlette:
     settings = settings or get_settings()
     if not settings.auth_enabled and settings.host not in ("127.0.0.1", "::1", "localhost") and not settings.allow_insecure_bind:
         raise RuntimeError(f"refusing to start: authentication is off (NETSHIELD_AUTH=off) but the server would listen on {settings.host!r}. Bind to 127.0.0.1, turn authentication on, or set NETSHIELD_ALLOW_INSECURE_BIND=on if you accept the risk.")
+    problem = settings.tls_problem()
+    if problem:
+        raise RuntimeError(f"refusing to start: {problem}")
     svc = Services(settings)
 
     @asynccontextmanager
@@ -120,7 +126,7 @@ def create_app(settings: Settings | None = None) -> Starlette:
     app = Starlette(
         routes=routes, lifespan=lifespan,
         middleware=[
-            Middleware(SecurityHeadersMiddleware),
+            Middleware(SecurityHeadersMiddleware, hsts=settings.tls_enabled),
             Middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "Authorization", "X-NetShield-CSRF"], allow_credentials=False),
             Middleware(BodyLimitMiddleware, upload_limit=settings.max_upload_bytes),
         ],
@@ -139,4 +145,5 @@ if __name__ == "__main__":
     import uvicorn
 
     s = get_settings()
-    uvicorn.run("app.main:app_factory", factory=True, host=s.host, port=s.port, log_level="info", proxy_headers=False)  # X-Forwarded-For is read only through NETSHIELD_TRUST_PROXY (see _client in auth_users.py)
+    uvicorn.run("app.main:app_factory", factory=True, host=s.host, port=s.port, log_level="info", proxy_headers=False,
+                ssl_certfile=s.tls_cert or None, ssl_keyfile=s.tls_key or None)  # X-Forwarded-For is read only through NETSHIELD_TRUST_PROXY (see _client in auth_users.py)

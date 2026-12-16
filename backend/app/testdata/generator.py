@@ -93,6 +93,40 @@ def arp(op: int, smac: str, sip: str, tmac: str, tip: str) -> bytes:
 
 SYN, ACK, PSH, FIN, RST = 0x02, 0x10, 0x08, 0x01, 0x04
 
+# --- TLS ClientHello profiles (synthetic; each mimics the *shape* of a client family, not a real product's exact bytes) -----------------
+TLS_PROFILES: dict[str, dict] = {
+    "browser_a": {"version": 0x0303, "ciphers": [0x1301, 0x1302, 0x1303, 0xC02B, 0xC02F, 0xC02C, 0xC030, 0xCCA9, 0xCCA8], "exts": [0, 23, 65281, 10, 11, 35, 16, 5, 13, 18, 51, 45, 43], "curves": [29, 23, 24], "pfmt": [0], "grease": True},
+    "browser_b": {"version": 0x0303, "ciphers": [0x1301, 0x1303, 0x1302, 0xC02B, 0xC02F, 0xCCA9, 0xCCA8, 0xC02C, 0xC030], "exts": [0, 23, 65281, 10, 11, 35, 16, 5, 34, 51, 43, 13, 45, 28], "curves": [29, 23, 24, 25], "pfmt": [0], "grease": False},
+    "odd_tool": {"version": 0x0303, "ciphers": [0xC014, 0xC013, 0x009D, 0x009C, 0x0035, 0x002F, 0x000A], "exts": [0, 10, 11, 13, 15], "curves": [23, 24], "pfmt": [0, 1], "grease": False},
+}
+
+
+def client_hello(profile: str, sni: str, rng: random.Random) -> bytes:
+    """A syntactically valid TLS 1.2/1.3-style ClientHello record for the given profile (random bytes and session id from ``rng``)."""
+    pr = TLS_PROFILES[profile]
+    g = 0x2A2A if pr["grease"] else None
+    ciphers = ([g] if g else []) + pr["ciphers"]
+    ext_blobs: list[bytes] = []
+    for et in ([g] if g else []) + pr["exts"] + ([g] if g else []):
+        if et == 0:
+            nm = sni.encode()
+            data = struct.pack("!HBH", len(nm) + 3, 0, len(nm)) + nm
+        elif et == 10:
+            data = struct.pack("!H", 2 * len(pr["curves"])) + b"".join(struct.pack("!H", x) for x in pr["curves"])
+        elif et == 11:
+            data = bytes([len(pr["pfmt"])]) + bytes(pr["pfmt"])
+        elif et == 16:
+            data = struct.pack("!H", 12) + b"\x02h2" + b"\x08http/1.1"
+        else:
+            data = bytes([0]) if et == g else bytes(rng.randint(1, 8))
+        ext_blobs.append(struct.pack("!HH", et, len(data)) + data)
+    exts = b"".join(ext_blobs)
+    sid = bytes(rng.randint(0, 255) for _ in range(32))
+    body = struct.pack("!H", pr["version"]) + bytes(rng.randint(0, 255) for _ in range(32)) + bytes([len(sid)]) + sid
+    body += struct.pack("!H", 2 * len(ciphers)) + b"".join(struct.pack("!H", c) for c in ciphers) + b"\x01\x00" + struct.pack("!H", len(exts)) + exts
+    hs = b"\x01" + len(body).to_bytes(3, "big") + body
+    return b"\x16\x03\x01" + struct.pack("!H", len(hs)) + hs
+
 
 class Builder:
     """Accumulates timestamped Ethernet frames."""
@@ -143,21 +177,21 @@ class Builder:
         return t + 0.03
 
     # -- building blocks -------------------------------------------------
-    def tcp_session(self, ts: float, cn: int, server_ip: str, dport: int, exchanges: int = 3, req: int = 300, resp: int = 900, rtt: float = 0.02, server_mac: str = GATEWAY_MAC) -> float:
+    def tcp_session(self, ts: float, cn: int, server_ip: str, dport: int, exchanges: int = 3, req: int = 300, resp: int = 900, rtt: float = 0.02, server_mac: str = GATEWAY_MAC, first_payload: bytes | None = None) -> float:
         cip, cmac = host_ip(cn), host_mac(cn)
         sp = self.rng.randint(32768, 60999)
         seq, sseq = self.rng.randint(1000, 10**6), self.rng.randint(1000, 10**6)
         t = ts
 
-        def c(flags: int, payload: int = 0) -> None:
-            self.ip_pkt(t, cmac, server_mac, cip, server_ip, 6, tcp(sp, dport, flags, seq, sseq + 1, bytes(payload)))
+        def c(flags: int, payload: int | bytes = 0) -> None:
+            self.ip_pkt(t, cmac, server_mac, cip, server_ip, 6, tcp(sp, dport, flags, seq, sseq + 1, payload if isinstance(payload, bytes) else bytes(payload)))
 
         def s(flags: int, payload: int = 0) -> None:
             self.ip_pkt(t, server_mac, cmac, server_ip, cip, 6, tcp(dport, sp, flags, sseq, seq + 1, bytes(payload)))
 
         c(SYN); t += rtt; s(SYN | ACK); t += rtt / 2; c(ACK)
-        for _ in range(exchanges):
-            t += self.rng.uniform(0.005, 0.05); c(PSH | ACK, req)
+        for k in range(exchanges):
+            t += self.rng.uniform(0.005, 0.05); c(PSH | ACK, first_payload if (k == 0 and first_payload) else req)
             t += rtt; s(PSH | ACK, resp)
             t += rtt / 2; c(ACK)
         t += 0.01; c(FIN | ACK); t += rtt; s(FIN | ACK); t += rtt / 2; c(ACK)
@@ -445,6 +479,42 @@ def s_benign_symmetric_transfer(seed: int) -> Scenario:
     return _fin("17_benign_symmetric_transfer", "Host .11 exchanges ~22 MB in each direction with one server over 140 s (video call or two-way sync).", b, {}, LAN, 0)
 
 
+def _tls_scene(seed: int, assignments: dict[int, str], sessions: int, sni_for: dict[int, list[str]]) -> Builder:
+    b = _base(seed)
+    for h, prof in assignments.items():
+        for k in range(sessions):
+            sni = sni_for[h][k % len(sni_for[h])]
+            b.tcp_session(T0 + 20 + 25 * k + h, h, ext_ip(sni), 443, exchanges=2, req=400, resp=1200, first_payload=client_hello(prof, sni, b.rng))
+    return b
+
+
+SNIS = ["www.example.test", "cdn.example.test", "mail.example.test", "api.example.test", "docs.example.test", "static.example.test"]
+
+
+def s_tls_fingerprints(seed: int) -> Scenario:
+    prof = {10: "browser_a", 11: "browser_a", 12: "browser_a", 13: "browser_b", 14: "browser_b", 15: "odd_tool"}
+    b = _tls_scene(seed, prof, 8, {h: SNIS for h in prof})
+    return _fin("19_tls_fingerprints", "Five hosts share two browser-like TLS fingerprints; host .15 uses a fingerprint nobody else uses (a script or tool).", b, {host_ip(15): ["NS-R011"]}, LAN, T0 + 20)
+
+
+def s_tls_benign_shared(seed: int) -> Scenario:
+    prof = {10: "browser_a", 11: "browser_a", 12: "browser_a", 13: "browser_b", 14: "browser_b", 15: "browser_b"}
+    b = _tls_scene(seed, prof, 8, {h: SNIS for h in prof})
+    return _fin("20_benign_tls_shared", "Six hosts, two fingerprints, each used by three hosts: nothing stands out.", b, {}, LAN, 0)
+
+
+def s_tls_sni_ioc(seed: int) -> Scenario:
+    bad = "update-check.badcdn.test"
+    prof = {10: "browser_a", 11: "browser_a", 12: "browser_b", 13: "browser_b"}
+    b = _tls_scene(seed, prof, 6, {h: SNIS for h in prof})
+    t = T0 + 150
+    for k in range(3):  # host .12 reaches the listed domain with no DNS lookup in the capture (cached or other resolver): only the SNI shows the name
+        t = b.tcp_session(t + 5, 12, "198.51.100.231", 443, exchanges=2, req=400, resp=900, first_payload=client_hello("browser_b", bad, b.rng))
+    sc = _fin("21_tls_sni_ioc", "Host .12 connects over TLS to a listed domain with no DNS query in the capture; only the TLS server name reveals it.", b, {host_ip(12): ["NS-R010"]}, LAN, T0 + 150)
+    sc.iocs = {"domain": {bad: "test indicator (reserved .test domain)"}}
+    return sc
+
+
 def s_benign_admin_work(seed: int) -> Scenario:
     b = _base(seed)
     for k in range(5):  # a few long interactive SSH sessions to one host
@@ -463,6 +533,7 @@ SCENARIOS: dict[str, Callable[[int], Scenario]] = {
     "11_exfiltration": s_exfiltration, "12_brute_force": s_brute_force, "13_lateral_movement": s_lateral_movement, "14_slow_scan": s_slow_scan,
     "15_arp_attacker_first": s_arp_attacker_first, "16_ioc_contact": s_ioc_contact, "17_benign_symmetric_transfer": s_benign_symmetric_transfer,
     "18_benign_admin_work": s_benign_admin_work,
+    "19_tls_fingerprints": s_tls_fingerprints, "20_benign_tls_shared": s_tls_benign_shared, "21_tls_sni_ioc": s_tls_sni_ioc,
 }
 
 

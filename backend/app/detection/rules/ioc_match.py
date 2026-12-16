@@ -27,7 +27,7 @@ class IocMatch(Rule):
     severity = "high"
     default_params = {"ignore_unanswered_connections": False}
     limitations = ("A deterministic lookup: it is exactly as good as the list. Stale or over-broad entries (shared hosting, CDN addresses, parent domains) cause false positives; entries you do not have cannot match. "
-                   "DNS over HTTPS/TLS hides queried names; only IP contact is then visible. A match shows contact, not compromise.")
+                   "DNS over HTTPS/TLS hides queried names (a TLS server name is still seen unless the hello is split across segments, uses ECH, or is QUIC); only IP contact may then be visible. A match shows contact, not compromise.")
 
     def evaluate(self, ctx: AnalysisContext, params: dict[str, Any]) -> list[Finding]:
         p = self.merged_params(params)
@@ -52,6 +52,11 @@ class IocMatch(Rule):
             dm = domain_match(e.qname, ctx.ioc_domains)
             if dm:
                 hits[e.src]["domains"][(e.qname.lower(), dm, ctx.ioc_domains[dm])].append(e.ts)
+        for t in ctx.tls_hellos:  # the TLS server name catches HTTPS to a listed domain even without a DNS query in the capture (cached, DoH, other resolver)
+            if t.sni and ip_scope(t.src) == "internal":
+                dm = domain_match(t.sni, ctx.ioc_domains)
+                if dm:
+                    hits[t.src]["domains"][(t.sni, dm, ctx.ioc_domains[dm])].append(t.ts)
         out: list[Finding] = []
         for host, h in hits.items():
             if not h["ips"] and not h["domains"]:
@@ -64,9 +69,9 @@ class IocMatch(Rule):
             matched.sort(key=lambda m: -m["count"])
             inds = [
                 indicator("ip_indicator_contacts", ip_n, 1, ip_n >= 1, "connections to listed IPs / networks"),
-                indicator("domain_indicator_lookups", dom_n, 1, dom_n >= 1, "DNS queries for listed domains"),
+                indicator("domain_indicator_lookups", dom_n, 1, dom_n >= 1, "DNS queries or TLS server names (SNI) for listed domains"),
                 indicator("repeated_contact", ip_n + dom_n, 3, ip_n + dom_n >= 3, "more than a one-off contact"),
-                indicator("both_dns_and_connection", min(ip_n, dom_n), 1, ip_n >= 1 and dom_n >= 1, "name lookup and connection both seen"),
+                indicator("both_dns_and_connection", min(ip_n, dom_n), 1, ip_n >= 1 and dom_n >= 1, "name lookup/SNI and connection both seen"),
             ]
             first, last = min(times), max(times)
             top = matched[0]

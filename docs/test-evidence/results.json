@@ -1,9 +1,9 @@
 {
- "generated_at": 1797194428.146937,
+ "generated_at": 1797411619.307349,
  "tests": {
   "tests/test_api.py::test_all_spec_endpoints_exist": {
    "outcome": "passed",
-   "duration": 0.007,
+   "duration": 0.009,
    "doc": "",
    "error": "",
    "markers": [],
@@ -11,7 +11,7 @@
   },
   "tests/test_api.py::test_baselines_persist_across_captures_and_reset": {
    "outcome": "passed",
-   "duration": 0.654,
+   "duration": 0.691,
    "doc": "",
    "error": "",
    "markers": [],
@@ -19,7 +19,7 @@
   },
   "tests/test_api.py::test_cancellation_and_conflict": {
    "outcome": "passed",
-   "duration": 2.426,
+   "duration": 1.04,
    "doc": "",
    "error": "",
    "markers": [],
@@ -27,7 +27,7 @@
   },
   "tests/test_api.py::test_corrupt_but_valid_magic_reports_error_not_crash": {
    "outcome": "passed",
-   "duration": 0.059,
+   "duration": 0.018,
    "doc": "",
    "error": "",
    "markers": [],
@@ -35,7 +35,7 @@
   },
   "tests/test_api.py::test_cors_restricted_to_configured_origins": {
    "outcome": "passed",
-   "duration": 0.008,
+   "duration": 0.004,
    "doc": "",
    "error": "",
    "markers": [],
@@ -43,7 +43,7 @@
   },
   "tests/test_api.py::test_database_foreign_keys_enforced": {
    "outcome": "passed",
-   "duration": 0.0,
+   "duration": 0.001,
    "doc": "",
    "error": "",
    "markers": [],
@@ -51,7 +51,7 @@
   },
   "tests/test_api.py::test_delete_capture_removes_file_and_data": {
    "outcome": "passed",
-   "duration": 0.185,
+   "duration": 0.225,
    "doc": "",
    "error": "",
    "markers": [],
@@ -59,7 +59,7 @@
   },
   "tests/test_api.py::test_disabling_rule_changes_analysis": {
    "outcome": "passed",
-   "duration": 0.173,
+   "duration": 0.194,
    "doc": "",
    "error": "",
    "markers": [],
@@ -83,7 +83,7 @@
   },
   "tests/test_api.py::test_findings_filters_sorting_pagination": {
    "outcome": "passed",
-   "duration": 0.01,
+   "duration": 0.009,
    "doc": "",
    "error": "",
    "markers": [],
@@ -91,7 +91,7 @@
   },
   "tests/test_api.py::test_flow_filters_and_injection_like_input_is_inert": {
    "outcome": "passed",
-   "duration": 0.012,
+   "duration": 0.016,
    "doc": "",
    "error": "",
    "markers": [],
@@ -99,7 +99,7 @@
   },
   "tests/test_api.py::test_hostile_filenames_cannot_escape_or_inject[../../../etc/passwd]": {
    "outcome": "passed",
-   "duration": 0.004,
+   "duration": 0.009,
    "doc": "",
    "error": "",
    "markers": [],
@@ -107,7 +107,7 @@
   },
   "tests/test_api.py::test_hostile_filenames_cannot_escape_or_inject[..\\\\..\\\\windows\\\\system32\\\\x.pcap]": {
    "outcome": "passed",
-   "duration": 0.007,
+   "duration": 0.005,
    "doc": "",
    "error": "",
    "markers": [],
@@ -115,7 +115,7 @@
   },
   "tests/test_api.py::test_hostile_filenames_cannot_escape_or_inject[/etc/shadow]": {
    "outcome": "passed",
-   "duration": 0.004,
+   "duration": 0.008,
    "doc": "",
    "error": "",
    "markers": [],
@@ -123,7 +123,7 @@
   },
   "tests/test_api.py::test_hostile_filenames_cannot_escape_or_inject[<script>alert(1)</script>.pcap]": {
    "outcome": "passed",
-   "duration": 0.004,
+   "duration": 0.033,
    "doc": "",
    "error": "",
    "markers": [],
@@ -131,7 +131,7 @@
   },
   "tests/test_api.py::test_hostile_filenames_cannot_escape_or_inject[a\\x00b.pcap]": {
    "outcome": "passed",
-   "duration": 0.006,
+   "duration": 0.01,
    "doc": "",
    "error": "",
    "markers": [],
@@ -139,7 +139,7 @@
   },
   "tests/test_api.py::test_hostile_filenames_cannot_escape_or_inject[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.pcap]": {
    "outcome": "passed",
-   "duration": 0.004,
+   "duration": 0.005,
    "doc": "",
    "error": "",
    "markers": [],
@@ -147,7 +147,7 @@
   },
   "tests/test_api.py::test_incident_workflow_status_notes_timeline_audit": {
    "outcome": "passed",
-   "duration": 0.018,
+   "duration": 0.019,
    "doc": "",
    "error": "",
    "markers": [],
@@ -155,7 +155,7 @@
   },
   "tests/test_api.py::test_incidents_are_correlated_and_explained": {
    "outcome": "passed",
-   "duration": 0.01,
+   "duration": 0.017,
    "doc": "",
    "error": "",
    "markers": [],
@@ -163,7 +163,7 @@
   },
   "tests/test_api.py::test_malformed_packets_inside_valid_capture_are_counted": {
    "outcome": "passed",
-   "duration": 0.063,
+   "duration": 0.013,
    "doc": "",
    "error": "",
    "markers": [],
@@ -171,7 +171,7 @@
   },
   "tests/test_api.py::test_overview_and_topology_reflect_stored_data": {
    "outcome": "passed",
-   "duration": 0.011,
+   "duration": 0.013,
    "doc": "",
    "error": "",
    "markers": [],
@@ -179,7 +179,7 @@
   },
   "tests/test_api.py::test_pcapng_upload_end_to_end": {
    "outcome": "passed",
-   "duration": 0.061,
+   "duration": 0.063,
    "doc": "",
    "error": "",
    "markers": [],
@@ -187,7 +187,7 @@
   },
   "tests/test_api.py::test_project_crud_and_validation": {
    "outcome": "passed",
-   "duration": 0.018,
+   "duration": 0.017,
    "doc": "",
    "error": "",
    "markers": [],
@@ -195,7 +195,7 @@
   },
   "tests/test_api.py::test_reanalysis_preserves_incident_status_and_notes_without_duplicates": {
    "outcome": "passed",
-   "duration": 0.317,
+   "duration": 0.346,
    "doc": "",
    "error": "",
    "markers": [],
@@ -203,7 +203,7 @@
   },
   "tests/test_api.py::test_reports_json_and_html": {
    "outcome": "passed",
-   "duration": 0.022,
+   "duration": 0.025,
    "doc": "",
    "error": "",
    "markers": [],
@@ -211,7 +211,7 @@
   },
   "tests/test_api.py::test_rule_param_validation_for_list_and_zero_values": {
    "outcome": "passed",
-   "duration": 0.043,
+   "duration": 0.024,
    "doc": "",
    "error": "",
    "markers": [],
@@ -219,7 +219,7 @@
   },
   "tests/test_api.py::test_rules_listing_and_patch_validation": {
    "outcome": "passed",
-   "duration": 0.013,
+   "duration": 0.045,
    "doc": "",
    "error": "",
    "markers": [],
@@ -227,7 +227,7 @@
   },
   "tests/test_api.py::test_settings_and_retention": {
    "outcome": "passed",
-   "duration": 0.169,
+   "duration": 0.163,
    "doc": "",
    "error": "",
    "markers": [],
@@ -251,7 +251,7 @@
   },
   "tests/test_api.py::test_unsupported_linktype_reported": {
    "outcome": "passed",
-   "duration": 0.007,
+   "duration": 0.014,
    "doc": "",
    "error": "",
    "markers": [],
@@ -259,7 +259,7 @@
   },
   "tests/test_api.py::test_upload_analysis_populates_everything": {
    "outcome": "passed",
-   "duration": 0.007,
+   "duration": 0.009,
    "doc": "",
    "error": "",
    "markers": [],
@@ -291,7 +291,7 @@
   },
   "tests/test_api.py::test_upload_rejects_malformed_project_id_with_422_not_500[1; DROP TABLE projects]": {
    "outcome": "passed",
-   "duration": 0.006,
+   "duration": 0.008,
    "doc": "",
    "error": "",
    "markers": [],
@@ -307,7 +307,7 @@
   },
   "tests/test_api.py::test_upload_rejects_malformed_project_id_with_422_not_500[\\uff11\\uff12]": {
    "outcome": "passed",
-   "duration": 0.007,
+   "duration": 0.005,
    "doc": "",
    "error": "",
    "markers": [],
@@ -315,7 +315,7 @@
   },
   "tests/test_api.py::test_upload_rejects_malformed_project_id_with_422_not_500[abc]": {
    "outcome": "passed",
-   "duration": 0.006,
+   "duration": 0.007,
    "doc": "",
    "error": "",
    "markers": [],
@@ -323,7 +323,7 @@
   },
   "tests/test_api.py::test_upload_rejects_non_captures[%PDF-1.4\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00-pdf]": {
    "outcome": "passed",
-   "duration": 0.008,
+   "duration": 0.006,
    "doc": "",
    "error": "",
    "markers": [],
@@ -331,7 +331,7 @@
   },
   "tests/test_api.py::test_upload_rejects_non_captures[-empty]": {
    "outcome": "passed",
-   "duration": 0.005,
+   "duration": 0.008,
    "doc": "",
    "error": "",
    "markers": [],
@@ -339,7 +339,7 @@
   },
   "tests/test_api.py::test_upload_rejects_non_captures[GIF89a\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00-wrong magic]": {
    "outcome": "passed",
-   "duration": 0.007,
+   "duration": 0.008,
    "doc": "",
    "error": "",
    "markers": [],
@@ -347,7 +347,7 @@
   },
   "tests/test_api.py::test_upload_rejects_non_captures[MZ\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00-executable]": {
    "outcome": "passed",
-   "duration": 0.006,
+   "duration": 0.007,
    "doc": "",
    "error": "",
    "markers": [],
@@ -355,7 +355,7 @@
   },
   "tests/test_api.py::test_upload_rejects_non_captures[\\xd4\\xc3-too short]": {
    "outcome": "passed",
-   "duration": 0.005,
+   "duration": 0.007,
    "doc": "",
    "error": "",
    "markers": [],
@@ -363,7 +363,7 @@
   },
   "tests/test_api.py::test_upload_requires_file_field_and_valid_project": {
    "outcome": "passed",
-   "duration": 0.006,
+   "duration": 0.01,
    "doc": "",
    "error": "",
    "markers": [],
@@ -371,7 +371,7 @@
   },
   "tests/test_api.py::test_upload_size_limit_enforced": {
    "outcome": "passed",
-   "duration": 0.007,
+   "duration": 0.008,
    "doc": "",
    "error": "",
    "markers": [],
@@ -389,7 +389,7 @@
   },
   "tests/test_auth.py::test_bruteforce_lockout_then_recovery_is_per_username": {
    "outcome": "passed",
-   "duration": 0.15,
+   "duration": 0.169,
    "doc": "",
    "error": "",
    "markers": [
@@ -399,7 +399,7 @@
   },
   "tests/test_auth.py::test_cookie_sessions_need_csrf_header_but_bearer_does_not": {
    "outcome": "passed",
-   "duration": 0.038,
+   "duration": 0.037,
    "doc": "",
    "error": "",
    "markers": [
@@ -409,7 +409,7 @@
   },
   "tests/test_auth.py::test_everything_requires_sign_in_except_health_and_login": {
    "outcome": "passed",
-   "duration": 0.024,
+   "duration": 0.029,
    "doc": "",
    "error": "",
    "markers": [
@@ -419,7 +419,7 @@
   },
   "tests/test_auth.py::test_expired_session_is_rejected_and_removed": {
    "outcome": "passed",
-   "duration": 0.002,
+   "duration": 0.006,
    "doc": "",
    "error": "",
    "markers": [
@@ -439,7 +439,7 @@
   },
   "tests/test_auth.py::test_generated_bootstrap_password_forces_change": {
    "outcome": "passed",
-   "duration": 0.25,
+   "duration": 0.247,
    "doc": "",
    "error": "",
    "markers": [
@@ -449,7 +449,7 @@
   },
   "tests/test_auth.py::test_ip_throttle_uses_proxy_appended_address_only_when_trusted": {
    "outcome": "passed",
-   "duration": 0.327,
+   "duration": 0.337,
    "doc": "",
    "error": "",
    "markers": [
@@ -459,7 +459,7 @@
   },
   "tests/test_auth.py::test_login_logout_and_session_invalidation": {
    "outcome": "passed",
-   "duration": 0.077,
+   "duration": 0.075,
    "doc": "",
    "error": "",
    "markers": [
@@ -469,7 +469,7 @@
   },
   "tests/test_auth.py::test_note_author_cannot_be_spoofed": {
    "outcome": "passed",
-   "duration": 0.515,
+   "duration": 0.518,
    "doc": "",
    "error": "",
    "markers": [
@@ -479,7 +479,7 @@
   },
   "tests/test_auth.py::test_openapi_lists_auth_and_user_endpoints": {
    "outcome": "passed",
-   "duration": 0.007,
+   "duration": 0.011,
    "doc": "",
    "error": "",
    "markers": [
@@ -489,7 +489,7 @@
   },
   "tests/test_auth.py::test_password_change_rules_and_session_revocation": {
    "outcome": "passed",
-   "duration": 0.254,
+   "duration": 0.256,
    "doc": "",
    "error": "",
    "markers": [
@@ -499,7 +499,7 @@
   },
   "tests/test_auth.py::test_refuses_to_start_unauthenticated_on_a_non_loopback_address": {
    "outcome": "passed",
-   "duration": 0.04,
+   "duration": 0.043,
    "doc": "",
    "error": "",
    "markers": [
@@ -509,7 +509,7 @@
   },
   "tests/test_auth.py::test_role_matrix": {
    "outcome": "passed",
-   "duration": 0.685,
+   "duration": 0.746,
    "doc": "",
    "error": "",
    "markers": [
@@ -529,7 +529,7 @@
   },
   "tests/test_auth.py::test_unknown_user_and_wrong_password_are_indistinguishable": {
    "outcome": "passed",
-   "duration": 0.063,
+   "duration": 0.073,
    "doc": "",
    "error": "",
    "markers": [
@@ -539,7 +539,7 @@
   },
   "tests/test_auth.py::test_user_administration_rules": {
    "outcome": "passed",
-   "duration": 0.173,
+   "duration": 0.172,
    "doc": "",
    "error": "",
    "markers": [
@@ -565,7 +565,7 @@
   },
   "tests/test_detection.py::test_b001_uses_persisted_baseline_for_short_capture": {
    "outcome": "passed",
-   "duration": 0.001,
+   "duration": 0.0,
    "doc": "",
    "error": "",
    "markers": [],
@@ -573,7 +573,7 @@
   },
   "tests/test_detection.py::test_baseline_persistence_is_idempotent_resettable_and_excludes_contaminated": {
    "outcome": "passed",
-   "duration": 0.004,
+   "duration": 0.008,
    "doc": "",
    "error": "",
    "markers": [],
@@ -605,7 +605,7 @@
   },
   "tests/test_detection.py::test_duplicate_findings_suppressed_by_engine": {
    "outcome": "passed",
-   "duration": 0.001,
+   "duration": 0.003,
    "doc": "",
    "error": "",
    "markers": [],
@@ -869,7 +869,7 @@
   },
   "tests/test_detection.py::test_mixed_scenario_yields_one_incident_per_actor": {
    "outcome": "passed",
-   "duration": 0.221,
+   "duration": 0.23,
    "doc": "",
    "error": "",
    "markers": [],
@@ -925,7 +925,7 @@
   },
   "tests/test_detection.py::test_r001_slow_scan_is_flagged_by_the_slow_pass_and_only_that_pass": {
    "outcome": "passed",
-   "duration": 0.0,
+   "duration": 0.001,
    "doc": "",
    "error": "",
    "markers": [],
@@ -973,7 +973,7 @@
   },
   "tests/test_detection.py::test_r003_flags_multiple_indicators": {
    "outcome": "passed",
-   "duration": 0.003,
+   "duration": 0.002,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1069,7 +1069,7 @@
   },
   "tests/test_detection.py::test_r006_cold_start_never_flags": {
    "outcome": "passed",
-   "duration": 0.001,
+   "duration": 0.002,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1173,7 +1173,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[01_normal_browsing]": {
    "outcome": "passed",
-   "duration": 0.125,
+   "duration": 0.18,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1181,7 +1181,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[02_port_scan]": {
    "outcome": "passed",
-   "duration": 0.159,
+   "duration": 0.172,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1189,7 +1189,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[03_host_scan]": {
    "outcome": "passed",
-   "duration": 0.139,
+   "duration": 0.14,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1197,7 +1197,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[04_dns_anomaly]": {
    "outcome": "passed",
-   "duration": 0.134,
+   "duration": 0.133,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1205,7 +1205,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[05_beacon]": {
    "outcome": "passed",
-   "duration": 0.249,
+   "duration": 0.268,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1213,7 +1213,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[06_arp_spoof]": {
    "outcome": "passed",
-   "duration": 0.115,
+   "duration": 0.121,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1221,7 +1221,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[07_traffic_volume]": {
    "outcome": "passed",
-   "duration": 0.144,
+   "duration": 0.145,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1229,7 +1229,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[08_benign_periodic]": {
    "outcome": "passed",
-   "duration": 0.118,
+   "duration": 0.124,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1237,7 +1237,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[09_benign_high_volume]": {
    "outcome": "passed",
-   "duration": 0.25,
+   "duration": 0.308,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1245,7 +1245,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[10_mixed]": {
    "outcome": "passed",
-   "duration": 0.299,
+   "duration": 0.329,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1253,7 +1253,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[11_exfiltration]": {
    "outcome": "passed",
-   "duration": 0.676,
+   "duration": 0.618,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1261,7 +1261,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[12_brute_force]": {
    "outcome": "passed",
-   "duration": 0.14,
+   "duration": 0.127,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1269,7 +1269,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[13_lateral_movement]": {
    "outcome": "passed",
-   "duration": 0.176,
+   "duration": 0.133,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1277,7 +1277,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[14_slow_scan]": {
    "outcome": "passed",
-   "duration": 0.547,
+   "duration": 0.572,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1285,7 +1285,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[15_arp_attacker_first]": {
    "outcome": "passed",
-   "duration": 0.109,
+   "duration": 0.108,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1293,7 +1293,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[16_ioc_contact]": {
    "outcome": "passed",
-   "duration": 0.118,
+   "duration": 0.122,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1301,7 +1301,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[17_benign_symmetric_transfer]": {
    "outcome": "passed",
-   "duration": 0.748,
+   "duration": 0.759,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1309,7 +1309,7 @@
   },
   "tests/test_detection.py::test_scenario_detection_matches_ground_truth[18_benign_admin_work]": {
    "outcome": "passed",
-   "duration": 0.126,
+   "duration": 0.132,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1339,9 +1339,153 @@
    "markers": [],
    "steps": []
   },
+  "tests/test_evasion_passes.py::test_aggregate_exfil_ignores_two_way_traffic": {
+   "outcome": "passed",
+   "duration": 1.558,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_aggregate_exfil_needs_several_destinations_and_respects_allow_lists": {
+   "outcome": "passed",
+   "duration": 6.818,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_closed_gaps_are_now_detected[jittered_beacon]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_closed_gaps_are_now_detected[slow_brute_force]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_closed_gaps_are_now_detected[slow_dns_exfil]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_closed_gaps_are_now_detected[slow_host_scan]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_closed_gaps_are_now_detected[slow_lateral_movement]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_closed_gaps_are_now_detected[slow_port_scan]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_closed_gaps_are_now_detected[split_exfil_many_destinations]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_human_like_irregular_traffic_is_not_a_jittered_beacon": {
+   "outcome": "passed",
+   "duration": 0.667,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_jitter_gate_can_be_disabled": {
+   "outcome": "passed",
+   "duration": 1.356,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_remaining_gaps_are_still_reported_honestly_as_missed[arp_attacker_first]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "These are documented limitations; the evaluation must keep saying so rather than being tuned until it looks perfect.",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_remaining_gaps_are_still_reported_honestly_as_missed[single_flow_upload_exfil]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "These are documented limitations; the evaluation must keep saying so rather than being tuned until it looks perfect.",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_slow_brute_force_requires_short_sessions": {
+   "outcome": "passed",
+   "duration": 0.763,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_slow_dns_needs_random_looking_names": {
+   "outcome": "passed",
+   "duration": 0.679,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_slow_dns_pass_can_be_disabled": {
+   "outcome": "passed",
+   "duration": 1.355,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_slow_lateral_movement_respects_allow_sources": {
+   "outcome": "passed",
+   "duration": 1.938,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_evasion_passes.py::test_wide_jitter_beacon_outside_band_is_not_flagged": {
+   "outcome": "passed",
+   "duration": 0.649,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
   "tests/test_export.py::test_api_export_end_to_end_with_filters_and_audit": {
    "outcome": "passed",
-   "duration": 0.337,
+   "duration": 0.358,
    "doc": "",
    "error": "",
    "markers": [],
@@ -1429,7 +1573,7 @@
   },
   "tests/test_export.py::test_export_needs_sign_in_and_is_audited_under_the_real_user": {
    "outcome": "passed",
-   "duration": 0.202,
+   "duration": 0.217,
    "doc": "",
    "error": "",
    "markers": [
@@ -1477,9 +1621,75 @@
    "markers": [],
    "steps": []
   },
+  "tests/test_external_alerts.py::test_import_creates_findings_correlates_with_own_findings_and_maps_techniques": {
+   "outcome": "passed",
+   "duration": 0.705,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_external_alerts.py::test_parse_rejects_unknown_formats_and_cleans_hostile_text": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_external_alerts.py::test_parse_suricata_keeps_alerts_ignores_other_events_counts_bad_lines": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_external_alerts.py::test_parse_zeek_json_and_tsv_notice_and_intel": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_external_alerts.py::test_reimport_replaces_and_delete_removes_and_ignore_list_suppresses": {
+   "outcome": "passed",
+   "duration": 1.67,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_external_alerts.py::test_roles_for_import_and_delete": {
+   "outcome": "passed",
+   "duration": 1.218,
+   "doc": "",
+   "error": "",
+   "markers": [
+    "auth"
+   ],
+   "steps": []
+  },
+  "tests/test_external_alerts.py::test_validation_errors": {
+   "outcome": "passed",
+   "duration": 0.523,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_external_alerts.py::test_zeek_notice_import_end_to_end": {
+   "outcome": "passed",
+   "duration": 0.703,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
   "tests/test_frontend_auth_e2e.py::test_admin_can_disable_a_user_and_that_user_is_signed_out": {
    "outcome": "passed",
-   "duration": 0.706,
+   "duration": 0.705,
    "doc": "Disabling a user in the UI ends their live session and blocks new sign-ins.",
    "error": "",
    "markers": [
@@ -1500,7 +1710,7 @@
   },
   "tests/test_frontend_auth_e2e.py::test_admin_creates_user_who_must_change_password_first": {
    "outcome": "passed",
-   "duration": 1.384,
+   "duration": 1.38,
    "doc": "Admin adds an analyst in Settings; the analyst's first sign-in forces a new password (mismatch rejected) before the app opens.",
    "error": "",
    "markers": [
@@ -1541,7 +1751,7 @@
   },
   "tests/test_frontend_auth_e2e.py::test_analyst_can_work_incidents_but_not_administer": {
    "outcome": "passed",
-   "duration": 1.127,
+   "duration": 1.162,
    "doc": "An analyst can change status and add a note under their own name, but cannot delete data or open admin features.",
    "error": "",
    "markers": [
@@ -1562,7 +1772,7 @@
   },
   "tests/test_frontend_auth_e2e.py::test_expired_session_returns_to_sign_in_without_losing_the_page": {
    "outcome": "passed",
-   "duration": 0.512,
+   "duration": 0.466,
    "doc": "If the session disappears server-side, the next request shows a clear sign-in prompt instead of broken pages.",
    "error": "",
    "markers": [
@@ -1578,7 +1788,7 @@
   },
   "tests/test_frontend_auth_e2e.py::test_lockout_after_repeated_failures_is_explained": {
    "outcome": "passed",
-   "duration": 0.884,
+   "duration": 0.89,
    "doc": "After 5 failed attempts the UI explains the lockout instead of silently failing, even for the right password.",
    "error": "",
    "markers": [
@@ -1594,7 +1804,7 @@
   },
   "tests/test_frontend_auth_e2e.py::test_signed_out_visitor_only_sees_the_sign_in_screen": {
    "outcome": "passed",
-   "duration": 0.137,
+   "duration": 0.163,
    "doc": "Without a session the app shows only the sign-in form; no data is requested or shown.",
    "error": "",
    "markers": [
@@ -1608,9 +1818,45 @@
     }
    ]
   },
+  "tests/test_frontend_auth_e2e.py::test_user_enrols_two_step_verification_in_settings_and_must_use_it_to_sign_in": {
+   "outcome": "passed",
+   "duration": 1.302,
+   "doc": "Enrol from Settings with the shown key, save recovery codes, sign out, then sign in: the code field appears and a code is required.",
+   "error": "",
+   "markers": [
+    "auth"
+   ],
+   "steps": [
+    {
+     "label": "Settings: two-step verification off",
+     "note": "Optional per user; nothing is required until the user turns it on.",
+     "file": "shots/test_user_enrols_two_step_verification_in_settings_and_must_use_it_to_sign_in/01-settings-two-step-verification-off.png"
+    },
+    {
+     "label": "Enrolment: key shown as text",
+     "note": "The key is shown once as text and as an otpauth link; no QR image and no third-party code is used.",
+     "file": "shots/test_user_enrols_two_step_verification_in_settings_and_must_use_it_to_sign_in/02-enrolment-key-shown-as-text.png"
+    },
+    {
+     "label": "Recovery codes shown once",
+     "note": "Eight single-use codes; they are not displayed again.",
+     "file": "shots/test_user_enrols_two_step_verification_in_settings_and_must_use_it_to_sign_in/03-recovery-codes-shown-once.png"
+    },
+    {
+     "label": "Sign-in asks for the code",
+     "note": "The password was correct; a verification code is now required before a session exists.",
+     "file": "shots/test_user_enrols_two_step_verification_in_settings_and_must_use_it_to_sign_in/04-sign-in-asks-for-the-code.png"
+    },
+    {
+     "label": "Signed in with two-step verification",
+     "note": "Sign-in completed after the code was accepted.",
+     "file": "shots/test_user_enrols_two_step_verification_in_settings_and_must_use_it_to_sign_in/05-signed-in-with-two-step-verification.png"
+    }
+   ]
+  },
   "tests/test_frontend_auth_e2e.py::test_viewer_sees_read_only_ui": {
    "outcome": "passed",
-   "duration": 1.18,
+   "duration": 1.187,
    "doc": "A viewer can browse every page, but upload, live capture, status changes, notes, rule edits, settings and user admin are unavailable.",
    "error": "",
    "markers": [
@@ -1646,7 +1892,7 @@
   },
   "tests/test_frontend_auth_e2e.py::test_wrong_password_then_success_then_sign_out": {
    "outcome": "passed",
-   "duration": 0.59,
+   "duration": 0.642,
    "doc": "A wrong password gives a generic error; the right one opens the app, shows the user and role, survives reload, and sign-out ends the session.",
    "error": "",
    "markers": [
@@ -1672,7 +1918,7 @@
   },
   "tests/test_frontend_e2e.py::test_api_failure_shows_error_state_with_retry": {
    "outcome": "passed",
-   "duration": 0.284,
+   "duration": 0.26,
    "doc": "When the API fails (injected HTTP 500) the page shows the server's message and a working Retry.",
    "error": "",
    "markers": [],
@@ -1691,7 +1937,7 @@
   },
   "tests/test_frontend_e2e.py::test_empty_state_is_informative_and_clean": {
    "outcome": "passed",
-   "duration": 0.151,
+   "duration": 0.171,
    "doc": "A fresh install shows an explanatory empty state, no invented statistics and no browser errors.",
    "error": "",
    "markers": [],
@@ -1705,7 +1951,7 @@
   },
   "tests/test_frontend_e2e.py::test_every_page_renders_empty_without_errors": {
    "outcome": "passed",
-   "duration": 0.989,
+   "duration": 1.035,
    "doc": "All 8 pages and their tabs render with no data and without error states, JS exceptions or CSP violations.",
    "error": "",
    "markers": [],
@@ -1779,7 +2025,7 @@
   },
   "tests/test_frontend_e2e.py::test_findings_drawer_explains_scores": {
    "outcome": "passed",
-   "duration": 2.113,
+   "duration": 2.106,
    "doc": "The finding drawer lists every indicator with its threshold, and explains how risk and confidence were computed.",
    "error": "",
    "markers": [],
@@ -1791,9 +2037,38 @@
     }
    ]
   },
+  "tests/test_frontend_e2e.py::test_import_suricata_alerts_in_ui_and_see_attack_mapping": {
+   "outcome": "passed",
+   "duration": 3.141,
+   "doc": "Import a Suricata eve.json for an analyzed capture in the UI; the alert becomes a finding in the scanner's incident, with MITRE ATT&CK chips; the ATT&CK tab lists the rule mapping.",
+   "error": "",
+   "markers": [],
+   "steps": [
+    {
+     "label": "Capture details: external alerts card",
+     "note": "Empty until a Suricata or Zeek file is imported.",
+     "file": "shots/test_import_suricata_alerts_in_ui_and_see_attack_mapping/01-capture-details-external-alerts-card.png"
+    },
+    {
+     "label": "Import result",
+     "note": "One alert accepted, the malformed line is counted, re-analysis started.",
+     "file": "shots/test_import_suricata_alerts_in_ui_and_see_attack_mapping/02-import-result.png"
+    },
+    {
+     "label": "Incident with ATT&CK technique and the imported alert",
+     "note": "The scanner's incident now has NetShield's own finding plus the Suricata alert, and shows T1046.",
+     "file": "shots/test_import_suricata_alerts_in_ui_and_see_attack_mapping/03-incident-with-att-ck-technique-and-the-imported-alert.png"
+    },
+    {
+     "label": "ATT&CK mapping tab",
+     "note": "Only techniques that a shipped rule is consistent with are listed; unmapped rules are named, not hidden.",
+     "file": "shots/test_import_suricata_alerts_in_ui_and_see_attack_mapping/04-att-ck-mapping-tab.png"
+    }
+   ]
+  },
   "tests/test_frontend_e2e.py::test_incident_workflow_status_note_xss_and_report": {
    "outcome": "passed",
-   "duration": 2.549,
+   "duration": 2.571,
    "doc": "Open an incident, change its status, add a hostile note (must render as text), and generate a report whose HTML escapes it.",
    "error": "",
    "markers": [],
@@ -1832,7 +2107,7 @@
   },
   "tests/test_frontend_e2e.py::test_indicator_list_in_ui_drives_an_incident_end_to_end": {
    "outcome": "passed",
-   "duration": 2.609,
+   "duration": 2.601,
    "doc": "Add one indicator and bulk-import another in the UI, analyze a capture that contacts them, and find the resulting incident; invalid lines are reported.",
    "error": "",
    "markers": [],
@@ -1866,7 +2141,7 @@
   },
   "tests/test_frontend_e2e.py::test_live_capture_controls_require_authorization": {
    "outcome": "passed",
-   "duration": 0.276,
+   "duration": 0.262,
    "doc": "Live capture cannot start without the explicit authorization checkbox.",
    "error": "",
    "markers": [],
@@ -1883,9 +2158,28 @@
     }
    ]
   },
+  "tests/test_frontend_e2e.py::test_live_capture_panel_shows_interim_analysis_and_incident_link": {
+   "outcome": "passed",
+   "duration": 0.42,
+   "doc": "While a (simulated) capture is still running the Live capture panel reports the rolling analysis and links to the interim incidents.",
+   "error": "",
+   "markers": [],
+   "steps": [
+    {
+     "label": "Live capture with interim analysis",
+     "note": "The capture is still running; the panel shows the rolling analysis (run count, incidents and findings so far) and a button to view the interim incidents.",
+     "file": "shots/test_live_capture_panel_shows_interim_analysis_and_incident_link/01-live-capture-with-interim-analysis.png"
+    },
+    {
+     "label": "Interim incident while capturing",
+     "note": "The incident created by the rolling analysis is already in the Incidents list although the capture has not finished.",
+     "file": "shots/test_live_capture_panel_shows_interim_analysis_and_incident_link/02-interim-incident-while-capturing.png"
+    }
+   ]
+  },
   "tests/test_frontend_e2e.py::test_network_map_matches_topology_api_and_node_panel": {
    "outcome": "passed",
-   "duration": 2.258,
+   "duration": 2.269,
    "doc": "The network map draws exactly the nodes the topology API returns, marks the 4 suspicious devices, and the node panel and filter work.",
    "error": "",
    "markers": [],
@@ -1909,7 +2203,7 @@
   },
   "tests/test_frontend_e2e.py::test_new_detection_rules_visible_and_editable_with_list_parameters": {
    "outcome": "passed",
-   "duration": 0.282,
+   "duration": 0.348,
    "doc": "The Rules tab lists the 4 new rules with their limitations and thresholds, and list parameters (allow-lists) save and are validated server-side.",
    "error": "",
    "markers": [],
@@ -1928,7 +2222,7 @@
   },
   "tests/test_frontend_e2e.py::test_no_leaked_null_undefined_or_nan_on_any_page_with_data": {
    "outcome": "passed",
-   "duration": 2.933,
+   "duration": 3.006,
    "doc": "With data loaded, no page may show the text null, undefined, NaN or [object Object].",
    "error": "",
    "markers": [],
@@ -2000,9 +2294,33 @@
     }
    ]
   },
+  "tests/test_frontend_e2e.py::test_notification_channel_in_settings_ui_delivers_a_test_message": {
+   "outcome": "passed",
+   "duration": 0.976,
+   "doc": "An admin adds a webhook channel in Settings, sends a test message to a real local listener, and sees the delivery in the log; a blocked address is refused with the reason.",
+   "error": "",
+   "markers": [],
+   "steps": [
+    {
+     "label": "Settings: notifications card, empty",
+     "note": "Nothing is sent anywhere until a channel exists.",
+     "file": "shots/test_notification_channel_in_settings_ui_delivers_a_test_message/01-settings-notifications-card-empty.png"
+    },
+    {
+     "label": "Blocked destination refused",
+     "note": "A link-local (cloud metadata) address is rejected with the reason.",
+     "file": "shots/test_notification_channel_in_settings_ui_delivers_a_test_message/02-blocked-destination-refused.png"
+    },
+    {
+     "label": "Channel added and test delivered",
+     "note": "The secret is never displayed again; the delivery log shows the result.",
+     "file": "shots/test_notification_channel_in_settings_ui_delivers_a_test_message/03-channel-added-and-test-delivered.png"
+    }
+   ]
+  },
   "tests/test_frontend_e2e.py::test_rejected_upload_shows_error_and_nothing_is_added": {
    "outcome": "passed",
-   "duration": 0.249,
+   "duration": 0.226,
    "doc": "A file that is not a capture (wrong magic bytes) is rejected with a visible error and stores nothing.",
    "error": "",
    "markers": [],
@@ -2016,7 +2334,7 @@
   },
   "tests/test_frontend_e2e.py::test_rule_settings_save_and_validation_error": {
    "outcome": "passed",
-   "duration": 0.481,
+   "duration": 0.494,
    "doc": "Edit a detection rule threshold, see it persisted, see a server-side validation error for an invalid value, then reset.",
    "error": "",
    "markers": [],
@@ -2035,7 +2353,7 @@
   },
   "tests/test_frontend_e2e.py::test_settings_save_and_privacy_reflects_server": {
    "outcome": "passed",
-   "duration": 0.302,
+   "duration": 0.308,
    "doc": "Settings shows the privacy posture read from the running server and persists a retention change.",
    "error": "",
    "markers": [],
@@ -2054,7 +2372,7 @@
   },
   "tests/test_frontend_e2e.py::test_siem_export_download_matches_the_api": {
    "outcome": "passed",
-   "duration": 2.174,
+   "duration": 2.229,
    "doc": "The Reports page offers a SIEM export; the file the browser downloads is a valid CEF/JSON-lines export that matches what the API holds.",
    "error": "",
    "markers": [],
@@ -2073,7 +2391,7 @@
   },
   "tests/test_frontend_e2e.py::test_theme_toggle_and_responsive_nav": {
    "outcome": "passed",
-   "duration": 0.301,
+   "duration": 0.314,
    "doc": "Dark is the default, the theme toggle works, and a phone-width layout has a menu button and no horizontal scroll.",
    "error": "",
    "markers": [],
@@ -2090,9 +2408,52 @@
     }
    ]
   },
+  "tests/test_frontend_e2e.py::test_threat_feed_import_in_ui_drives_an_incident": {
+   "outcome": "passed",
+   "duration": 2.464,
+   "doc": "Import a MISP-JSON feed file in the Indicators tab; its entries are listed with the feed as source; analysing a capture that contacts them yields an incident naming the feed.",
+   "error": "",
+   "markers": [],
+   "steps": [
+    {
+     "label": "Indicators tab: feeds card, empty",
+     "note": "NetShield never downloads feeds; the operator imports files.",
+     "file": "shots/test_threat_feed_import_in_ui_drives_an_incident/01-indicators-tab-feeds-card-empty.png"
+    },
+    {
+     "label": "Feed imported",
+     "note": "Two indicators added; the hash is reported as an ignored type, not silently dropped.",
+     "file": "shots/test_threat_feed_import_in_ui_drives_an_incident/02-feed-imported.png"
+    },
+    {
+     "label": "Indicators now list their source feed",
+     "note": "The Source column says which feed each entry came from.",
+     "file": "shots/test_threat_feed_import_in_ui_drives_an_incident/03-indicators-now-list-their-source-feed.png"
+    },
+    {
+     "label": "Incident from the imported feed",
+     "note": "The evidence names the feed that listed the indicator.",
+     "file": "shots/test_threat_feed_import_in_ui_drives_an_incident/04-incident-from-the-imported-feed.png"
+    }
+   ]
+  },
+  "tests/test_frontend_e2e.py::test_tls_clients_tab_shows_fingerprint_inventory": {
+   "outcome": "passed",
+   "duration": 2.072,
+   "doc": "After analysing a capture with TLS handshakes, the Traffic Explorer 'TLS clients' tab lists each JA3 with its hosts and server names; the rare client's fingerprint has a single host.",
+   "error": "",
+   "markers": [],
+   "steps": [
+    {
+     "label": "TLS clients tab",
+     "note": "Three fingerprints: two shared by several hosts and one used by a single host (the unusual client).",
+     "file": "shots/test_tls_clients_tab_shows_fingerprint_inventory/01-tls-clients-tab.png"
+    }
+   ]
+  },
   "tests/test_frontend_e2e.py::test_traffic_explorer_filters_sort_and_detail": {
    "outcome": "passed",
-   "duration": 3.836,
+   "duration": 3.869,
    "doc": "Traffic Explorer: IP filter, empty result, server-side sort and the flow detail drawer all agree with the API.",
    "error": "",
    "markers": [],
@@ -2126,7 +2487,7 @@
   },
   "tests/test_frontend_e2e.py::test_upload_through_ui_then_dashboard_matches_api": {
    "outcome": "passed",
-   "duration": 2.128,
+   "duration": 2.121,
    "doc": "Upload a PCAP through the browser; the dashboard tiles must equal what the API reports for the same capture.",
    "error": "",
    "markers": [],
@@ -2143,9 +2504,49 @@
     }
    ]
   },
+  "tests/test_https.py::test_bad_tls_configuration_refuses_to_start": {
+   "outcome": "passed",
+   "duration": 0.194,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_https.py::test_cookie_secure_flag_alone_marks_cookie_secure_for_a_tls_proxy": {
+   "outcome": "passed",
+   "duration": 0.347,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_https.py::test_generated_key_file_is_private": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_https.py::test_https_serves_the_app_with_hsts_and_secure_cookie": {
+   "outcome": "passed",
+   "duration": 15.145,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_https.py::test_plain_http_default_has_no_hsts_and_no_secure_cookie": {
+   "outcome": "passed",
+   "duration": 0.245,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
   "tests/test_iocs.py::test_a_rule_can_be_turned_off_and_the_rest_of_the_analysis_still_runs": {
    "outcome": "passed",
-   "duration": 0.177,
+   "duration": 0.162,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2153,7 +2554,7 @@
   },
   "tests/test_iocs.py::test_add_list_filter_delete_and_duplicates": {
    "outcome": "passed",
-   "duration": 0.016,
+   "duration": 0.018,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2161,7 +2562,7 @@
   },
   "tests/test_iocs.py::test_hostile_note_is_stored_as_inert_text": {
    "outcome": "passed",
-   "duration": 0.004,
+   "duration": 0.007,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2169,7 +2570,7 @@
   },
   "tests/test_iocs.py::test_import_detects_kinds_skips_comments_and_reports_bad_lines": {
    "outcome": "passed",
-   "duration": 0.007,
+   "duration": 0.009,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2177,7 +2578,7 @@
   },
   "tests/test_iocs.py::test_invalid_or_too_broad_indicators_are_rejected[domain--bad.example.test]": {
    "outcome": "passed",
-   "duration": 0.005,
+   "duration": 0.008,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2185,7 +2586,7 @@
   },
   "tests/test_iocs.py::test_invalid_or_too_broad_indicators_are_rejected[domain-1.2.3.4]": {
    "outcome": "passed",
-   "duration": 0.004,
+   "duration": 0.005,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2193,7 +2594,7 @@
   },
   "tests/test_iocs.py::test_invalid_or_too_broad_indicators_are_rejected[domain-999.9.9.9]": {
    "outcome": "passed",
-   "duration": 0.004,
+   "duration": 0.005,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2233,7 +2634,7 @@
   },
   "tests/test_iocs.py::test_invalid_or_too_broad_indicators_are_rejected[domain-localhost]": {
    "outcome": "passed",
-   "duration": 0.008,
+   "duration": 0.005,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2241,7 +2642,7 @@
   },
   "tests/test_iocs.py::test_invalid_or_too_broad_indicators_are_rejected[domain-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.example.test]": {
    "outcome": "passed",
-   "duration": 0.004,
+   "duration": 0.009,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2273,7 +2674,7 @@
   },
   "tests/test_iocs.py::test_invalid_or_too_broad_indicators_are_rejected[ip-::/0]": {
    "outcome": "passed",
-   "duration": 0.005,
+   "duration": 0.008,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2281,7 +2682,7 @@
   },
   "tests/test_iocs.py::test_invalid_or_too_broad_indicators_are_rejected[ip-not-an-ip]": {
    "outcome": "passed",
-   "duration": 0.005,
+   "duration": 0.004,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2289,7 +2690,7 @@
   },
   "tests/test_iocs.py::test_iocs_need_sign_in_and_only_admins_change_them": {
    "outcome": "passed",
-   "duration": 0.394,
+   "duration": 0.393,
    "doc": "",
    "error": "",
    "markers": [
@@ -2299,7 +2700,47 @@
   },
   "tests/test_iocs.py::test_list_to_incident_and_back_without_the_list": {
    "outcome": "passed",
-   "duration": 0.456,
+   "duration": 0.484,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_labeled_eval.py::test_bad_label_file_and_cli": {
+   "outcome": "passed",
+   "duration": 0.25,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_labeled_eval.py::test_cic_format_timezone_offset_and_interval_merging": {
+   "outcome": "passed",
+   "duration": 0.37,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_labeled_eval.py::test_generic_labels_detect_the_scan_and_report_nothing_unexplained": {
+   "outcome": "passed",
+   "duration": 0.258,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_labeled_eval.py::test_unlabelled_attack_is_reported_as_unexplained_not_silently_dropped": {
+   "outcome": "passed",
+   "duration": 0.123,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_labeled_eval.py::test_wrong_attacker_or_wrong_time_counts_as_a_miss": {
+   "outcome": "passed",
+   "duration": 0.399,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2315,7 +2756,7 @@
   },
   "tests/test_live.py::test_capture_limits_stop_helper_automatically": {
    "outcome": "passed",
-   "duration": 1.031,
+   "duration": 0.982,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2323,7 +2764,7 @@
   },
   "tests/test_live.py::test_graceful_shutdown_stops_running_capture": {
    "outcome": "passed",
-   "duration": 0.786,
+   "duration": 0.855,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2403,7 +2844,7 @@
   },
   "tests/test_live.py::test_interfaces_endpoint_lists_real_interfaces": {
    "outcome": "passed",
-   "duration": 0.036,
+   "duration": 0.014,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2411,7 +2852,7 @@
   },
   "tests/test_live.py::test_loopback_capture_start_stop_analyze_and_privacy": {
    "outcome": "passed",
-   "duration": 2.658,
+   "duration": 2.703,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2419,7 +2860,7 @@
   },
   "tests/test_live.py::test_start_validation": {
    "outcome": "passed",
-   "duration": 0.013,
+   "duration": 0.014,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2427,7 +2868,299 @@
   },
   "tests/test_live.py::test_stop_unknown_or_finished_capture": {
    "outcome": "passed",
-   "duration": 0.006,
+   "duration": 0.003,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_mfa.py::test_admin_can_reset_lost_device_and_it_is_audited": {
+   "outcome": "passed",
+   "duration": 0.245,
+   "doc": "",
+   "error": "",
+   "markers": [
+    "auth"
+   ],
+   "steps": []
+  },
+  "tests/test_mfa.py::test_disable_requires_password_and_code_and_enrol_again": {
+   "outcome": "passed",
+   "duration": 0.322,
+   "doc": "",
+   "error": "",
+   "markers": [
+    "auth"
+   ],
+   "steps": []
+  },
+  "tests/test_mfa.py::test_enrol_then_login_needs_second_factor": {
+   "outcome": "passed",
+   "duration": 0.363,
+   "doc": "",
+   "error": "",
+   "markers": [
+    "auth"
+   ],
+   "steps": []
+  },
+  "tests/test_mfa.py::test_old_database_is_migrated": {
+   "outcome": "passed",
+   "duration": 0.005,
+   "doc": "",
+   "error": "",
+   "markers": [
+    "auth"
+   ],
+   "steps": []
+  },
+  "tests/test_mfa.py::test_recovery_codes_are_single_use_and_regenerated_on_reenrol": {
+   "outcome": "passed",
+   "duration": 0.317,
+   "doc": "",
+   "error": "",
+   "markers": [
+    "auth"
+   ],
+   "steps": []
+  },
+  "tests/test_mfa.py::test_rfc6238_sha1_vectors": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "Appendix B of RFC 6238 (SHA-1 column), truncated to 6 digits.",
+   "error": "",
+   "markers": [
+    "auth"
+   ],
+   "steps": []
+  },
+  "tests/test_mfa.py::test_secret_never_returned_after_enrolment_and_is_per_user": {
+   "outcome": "passed",
+   "duration": 0.409,
+   "doc": "",
+   "error": "",
+   "markers": [
+    "auth"
+   ],
+   "steps": []
+  },
+  "tests/test_mfa.py::test_verify_window_replay_and_garbage": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [
+    "auth"
+   ],
+   "steps": []
+  },
+  "tests/test_mfa.py::test_wrong_codes_are_throttled_like_wrong_passwords": {
+   "outcome": "passed",
+   "duration": 0.37,
+   "doc": "",
+   "error": "",
+   "markers": [
+    "auth"
+   ],
+   "steps": []
+  },
+  "tests/test_mitre.py::test_api_end_to_end": {
+   "outcome": "passed",
+   "duration": 0.381,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_mitre.py::test_every_shipped_rule_has_an_explicit_mapping_decision": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "A new rule cannot ship without someone deciding its ATT&CK mapping (an empty list is a decision).",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_mitre.py::test_external_technique_ids_are_validated": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_mitre.py::test_siem_formats_carry_techniques": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_mitre.py::test_table_is_internally_consistent": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_mitre.py::test_unmapped_rules_stay_unmapped_and_coverage_says_so": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_config_validation_rejects_bad_input[email-cfg10-port]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_config_validation_rejects_bad_input[email-cfg8-to]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_config_validation_rejects_bad_input[email-cfg9-to]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_config_validation_rejects_bad_input[pager-cfg11-kind]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_config_validation_rejects_bad_input[syslog-cfg5-port]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_config_validation_rejects_bad_input[syslog-cfg6-protocol]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_config_validation_rejects_bad_input[syslog-cfg7-host]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_config_validation_rejects_bad_input[webhook-cfg0-http]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_config_validation_rejects_bad_input[webhook-cfg1-credentials]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_config_validation_rejects_bad_input[webhook-cfg2-not allowed]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_config_validation_rejects_bad_input[webhook-cfg3-not allowed]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_config_validation_rejects_bad_input[webhook-cfg4-not allowed]": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_crud_patch_keeps_secret_and_audit": {
+   "outcome": "passed",
+   "duration": 0.01,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_email_delivery_and_header_injection_is_impossible": {
+   "outcome": "passed",
+   "duration": 0.023,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_failed_delivery_is_logged_with_reason_and_redirects_are_not_followed": {
+   "outcome": "passed",
+   "duration": 1.031,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_only_admins_can_touch_channels_and_actions_are_audited": {
+   "outcome": "passed",
+   "duration": 0.218,
+   "doc": "",
+   "error": "",
+   "markers": [
+    "auth"
+   ],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_syslog_udp_and_tcp_send_cef": {
+   "outcome": "passed",
+   "duration": 0.011,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_valid_configs_are_normalised_and_unknown_keys_dropped": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_notifications.py::test_webhook_end_to_end_signed_deduplicated_threshold_and_secret_masked": {
+   "outcome": "passed",
+   "duration": 1.735,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2483,7 +3216,7 @@
   },
   "tests/test_parser_flows.py::test_flow_table_memory_is_bounded": {
    "outcome": "passed",
-   "duration": 0.003,
+   "duration": 0.004,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2491,7 +3224,7 @@
   },
   "tests/test_parser_flows.py::test_generated_pcap_end_to_end_parse_has_no_malformed": {
    "outcome": "passed",
-   "duration": 0.064,
+   "duration": 0.066,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2659,7 +3392,7 @@
   },
   "tests/test_parser_flows.py::test_random_bytes_fuzz_never_raises": {
    "outcome": "passed",
-   "duration": 0.038,
+   "duration": 0.041,
    "doc": "",
    "error": "",
    "markers": [],
@@ -2692,6 +3425,200 @@
   "tests/test_parser_flows.py::test_unsupported_linktype_counted": {
    "outcome": "passed",
    "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_rolling_live.py::test_final_analysis_replaces_interim_results_and_keeps_incident_state": {
+   "outcome": "passed",
+   "duration": 0.47,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_rolling_live.py::test_rolling_can_be_disabled": {
+   "outcome": "passed",
+   "duration": 0.169,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_rolling_live.py::test_rolling_failure_is_reported_not_swallowed": {
+   "outcome": "passed",
+   "duration": 0.006,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_rolling_live.py::test_rolling_skips_when_file_has_not_grown_and_respects_interval": {
+   "outcome": "passed",
+   "duration": 0.43,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_rolling_live.py::test_rolling_tick_surfaces_incident_while_capture_is_still_running": {
+   "outcome": "passed",
+   "duration": 0.171,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_threat_feeds.py::test_csv_feed_abusech_style_header_and_note_column": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_threat_feeds.py::test_expired_feed_entries_are_not_listed_and_not_used": {
+   "outcome": "passed",
+   "duration": 0.009,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_threat_feeds.py::test_feed_endpoints_need_admin_to_change_viewer_to_read": {
+   "outcome": "passed",
+   "duration": 0.388,
+   "doc": "",
+   "error": "",
+   "markers": [
+    "auth"
+   ],
+   "steps": []
+  },
+  "tests/test_threat_feeds.py::test_feed_import_replace_manual_precedence_listing_and_delete": {
+   "outcome": "passed",
+   "duration": 0.017,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_threat_feeds.py::test_feed_indicator_drives_an_incident_and_names_the_feed": {
+   "outcome": "passed",
+   "duration": 0.311,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_threat_feeds.py::test_feed_validation_and_no_usable_indicators": {
+   "outcome": "passed",
+   "duration": 0.009,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_threat_feeds.py::test_hostile_values_are_rejected_or_cleaned_and_cap_is_enforced": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_threat_feeds.py::test_misp_event_attribute_types": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_threat_feeds.py::test_old_database_without_feed_columns_is_upgraded": {
+   "outcome": "passed",
+   "duration": 0.005,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_threat_feeds.py::test_stix_bundle_extracts_addresses_and_domains_only": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_threat_feeds.py::test_text_feed_comments_notes_and_invalid_lines_are_counted": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_tls.py::test_generator_profiles_are_distinct_and_stable_across_random_fields": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_tls.py::test_grease_values_are_ignored_in_every_list": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_tls.py::test_hostile_server_name_is_reduced_to_printable_text": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_tls.py::test_listed_bad_fingerprint_scores_well_above_a_merely_rare_one_and_is_flagged_in_the_inventory": {
+   "outcome": "passed",
+   "duration": 0.366,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_tls.py::test_malformed_and_truncated_input_never_raises_and_returns_none": {
+   "outcome": "passed",
+   "duration": 0.031,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_tls.py::test_published_ja3_example_vector": {
+   "outcome": "passed",
+   "duration": 0.0,
+   "doc": "The example in the JA3 README: its string hashes to ada70206e40642a3e4461f35503241d5, and a ClientHello with those fields must produce exactly that string.",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_tls.py::test_rare_fingerprint_is_a_low_severity_lead_and_shared_ones_are_not_flagged": {
+   "outcome": "passed",
+   "duration": 0.741,
+   "doc": "",
+   "error": "",
+   "markers": [],
+   "steps": []
+  },
+  "tests/test_tls.py::test_sni_reveals_a_listed_domain_without_any_dns_query": {
+   "outcome": "passed",
+   "duration": 0.186,
    "doc": "",
    "error": "",
    "markers": [],

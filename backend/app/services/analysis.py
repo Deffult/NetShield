@@ -6,6 +6,7 @@ import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable
 from typing import Any
 
 from ..core.config import Settings
@@ -53,6 +54,7 @@ class AnalysisService:
         self._pool = ThreadPoolExecutor(max_workers=settings.workers, thread_name_prefix="analysis")
         self._cancel: dict[int, threading.Event] = {}
         self._lock = threading.Lock()
+        self.on_complete: Callable[[int], None] | None = None  # set by the service container (notifications)
 
     # -- control ---------------------------------------------------------
     def submit(self, capture_id: int) -> int:
@@ -128,7 +130,8 @@ class AnalysisService:
             db.execute("UPDATE analysis_jobs SET stage='detecting', progress=0.85 WHERE id=?", (job_id,))
             ctx = res.ctx
             ctx.persisted = load_persisted(db, cap["project_id"], exclude_capture=capture_id)
-            ctx.set_iocs([dict(r) for r in db.query("SELECT kind, value, note FROM iocs")])
+            ctx.set_iocs([dict(r) for r in db.query("SELECT kind, value, CASE WHEN feed != '' THEN '[' || feed || '] ' || note ELSE note END AS note FROM iocs WHERE expires_at IS NULL OR expires_at > ?", (time.time(),))])
+            ctx.external_alerts = [{**dict(r), "mitre": loads(r["mitre"], [])} for r in db.query("SELECT * FROM external_alerts WHERE capture_id=?", (capture_id,))]
             det = run_detection(ctx, load_rule_config(db))
             if ev.is_set():
                 raise Cancelled()
@@ -136,6 +139,11 @@ class AnalysisService:
             summary = self._persist(cap, res, det)
             db.execute("UPDATE analysis_jobs SET status='completed', stage='done', progress=1, packets_processed=?, finished_at=? WHERE id=?", (res.ctx.packets, time.time(), job_id))
             db.audit("system", "analysis.completed", f"capture:{capture_id}", {"job_id": job_id, **summary})
+            if self.on_complete:
+                try:
+                    self.on_complete(capture_id)
+                except Exception:
+                    logging.getLogger("netshield.analysis").exception("post-analysis hook failed")
         except Cancelled:
             db.execute("UPDATE analysis_jobs SET status='cancelled', stage='cancelled', finished_at=? WHERE id=?", (time.time(), job_id))
             db.execute("UPDATE capture_sessions SET status='cancelled' WHERE id=?", (capture_id,))
@@ -148,12 +156,35 @@ class AnalysisService:
             with self._lock:
                 self._cancel.pop(job_id, None)
 
+    def rolling(self, capture_id: int, snapshot_path: str) -> dict[str, Any]:
+        """Analyse a snapshot of a capture that is still being written. Same pipeline and rules as a final analysis, but the
+        session stays 'capturing', no analysis job row is created and the behavioural baselines are NOT updated (partial data).
+        The final analysis after the capture stops replaces these interim results."""
+        db = self.db
+        cap = db.one("SELECT * FROM capture_sessions WHERE id=?", (capture_id,))
+        if cap is None or cap["status"] != "capturing":
+            raise ConflictError("capture is not running")
+        res = process_capture(snapshot_path, self.settings, source=cap["source"], iface=cap["interface"] or "", window_seconds=WINDOW_SECONDS)
+        ctx = res.ctx
+        ctx.persisted = load_persisted(db, cap["project_id"], exclude_capture=capture_id)
+        ctx.set_iocs([dict(r) for r in db.query("SELECT kind, value, CASE WHEN feed != '' THEN '[' || feed || '] ' || note ELSE note END AS note FROM iocs WHERE expires_at IS NULL OR expires_at > ?", (time.time(),))])
+        ctx.external_alerts = []
+        det = run_detection(ctx, load_rule_config(db))
+        summary = self._persist(cap, res, det, partial=True)
+        db.audit("system", "analysis.rolling", f"capture:{capture_id}", summary)
+        if self.on_complete:
+            try:
+                self.on_complete(capture_id)  # interim incidents can notify while the capture is still running
+            except Exception:
+                logging.getLogger("netshield.analysis").exception("post-analysis hook failed")
+        return summary
+
     def _fail(self, job_id: int, capture_id: int, msg: str) -> None:
         self.db.execute("UPDATE analysis_jobs SET status='failed', stage='failed', error=?, finished_at=? WHERE id=?", (msg, time.time(), job_id))
         self.db.execute("UPDATE capture_sessions SET status='error', error=? WHERE id=?", (msg, capture_id))
 
     # -- persistence -----------------------------------------------------
-    def _persist(self, cap: Any, res: PipelineResult, det: Any) -> dict[str, Any]:
+    def _persist(self, cap: Any, res: PipelineResult, det: Any, partial: bool = False) -> dict[str, Any]:
         ctx, db = res.ctx, self.db
         cid, pid = cap["id"], cap["project_id"]
         now = time.time()
@@ -237,12 +268,25 @@ class AnalysisService:
                 has_notes = c.execute("SELECT 1 FROM investigation_notes WHERE incident_id=? LIMIT 1", (iid,)).fetchone()
                 if r["status"] == "new" and not has_notes:
                     c.execute("DELETE FROM incidents WHERE id=?", (iid,))
+            c.execute("DELETE FROM tls_clients WHERE capture_id=?", (cid,))
+            agg: dict[tuple[str, str], list[Any]] = {}
+            for th in ctx.tls_hellos:
+                if ip_scope(th.src) != "internal":
+                    continue
+                e = agg.setdefault((th.src, th.ja3), [0, set(), th.ts, th.ts, set()])
+                e[0] += 1
+                e[1].add(th.dst)
+                e[2], e[3] = min(e[2], th.ts), max(e[3], th.ts)
+                if th.sni and len(e[4]) < 5:
+                    e[4].add(th.sni)
+            c.executemany("INSERT INTO tls_clients(capture_id,src_ip,ja3,handshakes,servers,first_seen,last_seen,server_names) VALUES (?,?,?,?,?,?,?,?)",
+                          [(cid, src, ja3, e[0], len(e[1]), e[2], e[3], dumps(sorted(e[4]))) for (src, ja3), e in list(agg.items())[:20000]])
             n_inc = c.execute("SELECT COUNT(*) FROM incidents WHERE capture_id=?", (cid,)).fetchone()[0]
             stats = {
                 "flows": len(ctx.flows), "devices": len(ctx.devices), "findings": len(det.findings), "incidents": n_inc,
                 "rule_counts": det.rule_counts, "rule_errors": det.rule_errors, "duplicates_suppressed": det.duplicates_suppressed,
                 "cold_start_devices": len(det.cold_start_devices), "flows_evicted": res.flows_evicted, "truncated_by_packet_limit": res.truncated_by_limit,
-                "dns_events": len(ctx.dns), "arp_events": len(ctx.arp), "capture_format": res.reader.format, "linktypes": sorted(res.reader.linktypes),
+                "dns_events": len(ctx.dns), "tls_hellos": len(ctx.tls_hellos), "tls_hellos_dropped": ctx.tls_dropped, "arp_events": len(ctx.arp), "capture_format": res.reader.format, "linktypes": sorted(res.reader.linktypes),
                 "duplicate_packets_dropped": res.parse.duplicates,
             }
             prev = c.execute("SELECT stats FROM capture_sessions WHERE id=?", (cid,)).fetchone()
@@ -252,6 +296,10 @@ class AnalysisService:
                 prev_stats = {}
             if isinstance(prev_stats.get("live"), dict):
                 stats["live"] = prev_stats["live"]  # keep the capture helper's final status (stop reason, kernel drops, privilege drop)
+            if partial:  # rolling analysis of a capture that is still running: keep it 'capturing', record progress, change nothing else
+                stats["rolling"] = {"runs": int((prev_stats.get("rolling") or {}).get("runs", 0)) + 1, "last_run_at": now, "packets": res.parse.total, "findings": len(det.findings), "incidents": n_inc}
+                c.execute("UPDATE capture_sessions SET packets_total=?, bytes_total=?, first_ts=?, last_ts=?, stats=? WHERE id=?", (res.parse.total, ctx.bytes, ctx.first_ts, ctx.last_ts, dumps(stats), cid))
+                return {"findings": len(det.findings), "incidents": n_inc, "flows": len(ctx.flows), "partial": True}
             c.execute(
                 "UPDATE capture_sessions SET status='analyzed', packets_total=?, packets_parsed=?, packets_malformed=?, bytes_total=?, first_ts=?, last_ts=?, parse_warnings=?, stats=?, error=NULL, finished_at=? WHERE id=?",
                 (res.parse.total, res.parse.parsed, res.parse.malformed, ctx.bytes, ctx.first_ts, ctx.last_ts, dumps(res.parse.as_dict()), dumps(stats), now, cid),

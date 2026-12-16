@@ -47,6 +47,10 @@ Base path: `/api/v1`. Bodies are JSON unless noted. Every endpoint except those 
 | POST | `/api/v1/auth/login` | Sign in (sets an HttpOnly session cookie and returns a bearer token for API clients) | Auth | public |
 | POST | `/api/v1/auth/logout` | Sign out (invalidates the session) | Auth | viewer |
 | GET | `/api/v1/auth/me` | Current user (401 when signed out; auth_enabled=false in single-user local mode) | Auth | viewer |
+| GET | `/api/v1/auth/mfa` | Whether MFA is enabled for the current user and how many recovery codes remain | Auth | viewer |
+| POST | `/api/v1/auth/mfa/disable` | Disable MFA (needs the password and a current code or recovery code) | Auth | viewer |
+| POST | `/api/v1/auth/mfa/enable` | Confirm enrolment with a code; returns single-use recovery codes (shown once) | Auth | viewer |
+| POST | `/api/v1/auth/mfa/setup` | Start TOTP enrolment: returns the secret and an otpauth:// URI (not active until confirmed) | Auth | viewer |
 | GET | `/api/v1/baselines` | Per-device behavioural baseline summary for a project | Baselines | viewer |
 | DELETE | `/api/v1/baselines` | Reset behavioural baselines (all devices in a project, or one with ?device_ip=) | Baselines | admin |
 | GET | `/api/v1/captures` | List capture sessions | Captures | viewer |
@@ -56,6 +60,9 @@ Base path: `/api/v1`. Bodies are JSON unless noted. Every endpoint except those 
 | POST | `/api/v1/captures/upload` | Upload a PCAP/PCAPNG file (multipart: file, project_id, auto_analyze) | Captures | analyst |
 | GET | `/api/v1/captures/{id}` | Get capture session | Captures | viewer |
 | DELETE | `/api/v1/captures/{id}` | Delete a capture session, its file and derived data | Captures | admin |
+| POST | `/api/v1/captures/{id}/external-alerts` | Import Suricata eve.json or Zeek notice/intel log alerts for a capture, then re-analyze it (analyst) | Detection | analyst |
+| GET | `/api/v1/captures/{id}/external-alerts` | Summary of imported external alerts for a capture | Detection | viewer |
+| DELETE | `/api/v1/captures/{id}/external-alerts` | Remove imported external alerts for a capture (admin); optional ?source=suricata|zeek. Re-analyzes the capture. | Detection | admin |
 | GET | `/api/v1/captures/{id}/statistics` | Capture statistics (protocols, traffic over time, parser diagnostics) | Captures | viewer |
 | GET | `/api/v1/detection-rules` | List detection rules with their parameters | Detection | viewer |
 | PATCH | `/api/v1/detection-rules/{id}` | Enable/disable a rule or change its severity/thresholds | Detection | admin |
@@ -73,9 +80,19 @@ Base path: `/api/v1`. Bodies are JSON unless noted. Every endpoint except those 
 | POST | `/api/v1/incidents/{id}/notes` | Add an investigation note | Incidents | analyst |
 | GET | `/api/v1/iocs` | List indicators of compromise (IPs, networks, domains) | Detection | viewer |
 | POST | `/api/v1/iocs` | Add one indicator (admin). Applies to the next analysis | Detection | admin |
+| POST | `/api/v1/iocs/feeds` | Import a threat-intelligence feed file (text, CSV, MISP JSON or STIX 2 bundle). Replaces the previous import of the same feed name (admin) | Detection | admin |
+| GET | `/api/v1/iocs/feeds` | List imported feeds with their live indicator counts | Detection | viewer |
+| DELETE | `/api/v1/iocs/feeds/{name}` | Remove a feed and all of its indicators (admin) | Detection | admin |
 | POST | `/api/v1/iocs/import` | Import indicators from text, one per line: 'value[,note]'; kind is detected (admin) | Detection | admin |
 | DELETE | `/api/v1/iocs/{id}` | Remove an indicator (admin) | Detection | admin |
 | POST | `/api/v1/maintenance/purge` | Delete captures older than the configured retention period now | System | admin |
+| GET | `/api/v1/mitre/coverage` | MITRE ATT&CK techniques the shipped rules are consistent with (not a claim of matrix coverage) | Detection | viewer |
+| GET | `/api/v1/notification-channels` | List notification channels (secrets are masked) | Notifications | admin |
+| POST | `/api/v1/notification-channels` | Create a notification channel | Notifications | admin |
+| PATCH | `/api/v1/notification-channels/{id}` | Change a channel (a secret sent as ******** or omitted is kept) | Notifications | admin |
+| DELETE | `/api/v1/notification-channels/{id}` | Delete a channel and its delivery log | Notifications | admin |
+| POST | `/api/v1/notification-channels/{id}/test` | Send a test message through a channel now and report the result | Notifications | admin |
+| GET | `/api/v1/notification-log` | Delivery log (newest first); optional channel_id | Notifications | admin |
 | GET | `/api/v1/overview` | Dashboard aggregates computed from stored analysis data | System | viewer |
 | POST | `/api/v1/projects` | Create project | Projects | analyst |
 | GET | `/api/v1/projects` | List projects | Projects | viewer |
@@ -89,9 +106,11 @@ Base path: `/api/v1`. Bodies are JSON unless noted. Every endpoint except those 
 | GET | `/api/v1/reports/{id}/download` | Download a report (add ?inline=1 to view/print in the browser) | Reports | viewer |
 | GET | `/api/v1/settings` | Application settings and effective runtime limits | System | viewer |
 | PATCH | `/api/v1/settings` | Update live-capture defaults and data retention | System | admin |
+| GET | `/api/v1/tls/fingerprints` | TLS client fingerprint (JA3) inventory: which hosts use which fingerprint and which server names they contact | Traffic | viewer |
 | GET | `/api/v1/topology` | Observed communication graph (nodes = devices, edges = aggregated flows) | System | viewer |
 | GET | `/api/v1/users` | List users (admin) | Users | admin |
 | POST | `/api/v1/users` | Create a user; they must change the password at first sign-in (admin) | Users | admin |
 | PATCH | `/api/v1/users/{id}` | Change role, enable/disable or reset the password of a user (admin) | Users | admin |
 | DELETE | `/api/v1/users/{id}` | Delete a user (admin) | Users | admin |
+| POST | `/api/v1/users/{id}/mfa/reset` | Remove a user's MFA (lost device) and sign them out (admin) | Users | admin |
 | GET | `/api/v1/version` | Version information | System | public |

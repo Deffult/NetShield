@@ -11,6 +11,10 @@ export function breakdownTable(rows, title) {
   return h("div", {}, h("h4", {}, title), h("div", { class: "table-wrap" }, h("table", { class: "table" }, h("thead", {}, h("tr", {}, ["Component", "Value", "Weight", "Contribution", "Why"].map((x) => h("th", { scope: "col" }, x)))),
     h("tbody", {}, (rows || []).map((r) => h("tr", {}, h("td", {}, r.component), h("td", { class: "num" }, String(r.value)), h("td", { class: "num" }, String(r.weight)), h("td", { class: "num" }, fmtScore(r.contribution)), h("td", { class: "wrap" }, r.note || "")))))));
 }
+export function mitreChips(list) {
+  if (!list || !list.length) return h("span", { class: "muted" }, "none mapped");
+  return h("span", { class: "warnbar" }, list.map((t) => h("a", { class: "chip", href: t.url, target: "_blank", rel: "noopener noreferrer", title: `${t.name}${t.tactics.length ? " (" + t.tactics.join(", ") + ")" : ""}` }, `${t.id} ${t.name}`.trim())));
+}
 export async function findingDrawer(id) {
   const dr = drawer(`Finding #${id}`);
   dr.body.append(loading());
@@ -22,6 +26,7 @@ export async function findingDrawer(id) {
       h("section", {}, h("h3", {}, "Indicators"), indicatorList(f.evidence.indicators)),
       h("section", {}, h("h3", {}, "Measured values"), kv(Object.entries(f.evidence.metrics || {}).map(([k, v]) => [k, typeof v === "object" ? mono(JSON.stringify(v)) : String(v)]))),
       h("section", {}, h("h3", {}, "How the scores were computed"), breakdownTable(f.score_breakdown.risk, "Risk"), breakdownTable(f.score_breakdown.confidence, "Confidence"), h("p", { class: "hint" }, f.score_breakdown.note || "Scores are heuristic, not calibrated probabilities.")),
+      h("section", {}, h("h3", {}, "MITRE ATT&CK"), mitreChips(f.mitre), h("p", { class: "hint" }, "Consistent with, not proof of, the technique.")),
       f.rule ? h("section", {}, h("h3", {}, `About ${f.rule.id}`), h("p", {}, f.rule.description), h("p", { class: "hint" }, `Limitations: ${f.rule.limitations}`)) : null,
       h("p", {}, h("a", { href: `#/traffic?ip=${encodeURIComponent(f.src_ip)}&capture_id=${f.capture_id}&tab=flows` }, "View this source's flows →")));
   } catch (e) { clear(dr.body).append(errorBox(e)); }
@@ -33,8 +38,8 @@ export async function render(ctx) {
   root.append(h("div", { class: "page-head" }, h("div", {}, h("h1", {}, "Threat Detection"), h("p", {}, "Findings are indicators, not verdicts. Each one lists the evidence and how its scores were computed."))));
   const tabBar = h("div", {}), body = h("div", {});
   root.append(tabBar, body);
-  const drawTabs = () => clear(tabBar).append(tabs([["findings", "Findings"], ["rules", "Rules & thresholds"], ["baselines", "Behavioral baselines"], ["iocs", "Indicators (IOC)"]], tab, (t) => { tab = t; replaceParams({ tab: t }); drawTabs(); show(); }));
-  const show = () => ({ findings, rules, baselines, iocs })[tab]();
+  const drawTabs = () => clear(tabBar).append(tabs([["findings", "Findings"], ["rules", "Rules & thresholds"], ["baselines", "Behavioral baselines"], ["iocs", "Indicators (IOC)"], ["attack", "ATT&CK mapping"]], tab, (t) => { tab = t; replaceParams({ tab: t }); drawTabs(); show(); }));
+  const show = () => ({ findings, rules, baselines, iocs, attack })[tab]();
 
   async function findings() {
     clear(body);
@@ -95,6 +100,17 @@ export async function render(ctx) {
       { label: "Updated (UTC)", render: (r) => fmtTs(r.updated_at) }, { label: "Metrics (median ± MAD)", cls: "wrap", render: (r) => r.metrics.map((m) => `${m.metric} ${m.median}±${m.mad}`).join(" · ") },
       { label: "", render: (r) => !can("admin") ? "" : h("button", { class: "btn btn-sm btn-danger", onclick: async () => { if (await confirmDialog("Reset baseline?", `Delete the learned baseline for ${r.device_ip}?`, "Reset", true)) { try { await del("/baselines", { device_ip: r.device_ip }); toast("Baseline reset", "success"); } catch (e) { toast(e.message, "error"); } baselines(); } } }, "Reset") }], rows: d.items }));
   }
+  async function attack() {
+    clear(body).append(loading());
+    try {
+      const c = await get("/mitre/coverage");
+      clear(body).append(h("section", { class: "card" }, h("h2", {}, "MITRE ATT&CK mapping of the shipped rules"), h("p", { class: "hint" }, c.note),
+        ...c.tactics.map((t) => h("div", { class: "attack-tactic" }, h("h3", {}, t.tactic), h("div", { class: "table-wrap" }, h("table", { class: "table" }, h("thead", {}, h("tr", {}, ["Technique", "Name", "NetShield rules"].map((x) => h("th", { scope: "col" }, x)))),
+          h("tbody", {}, t.techniques.map((q) => h("tr", {}, h("td", {}, h("a", { href: q.url, target: "_blank", rel: "noopener noreferrer" }, q.id)), h("td", {}, q.name), h("td", {}, q.rules.map((r) => `${r.id} ${r.name}`).join("; "))))))))),
+        h("h3", {}, "Rules with no technique mapped"), h("p", {}, c.unmapped_rules.map((r) => `${r.id} ${r.name}`).join("; ") || "none")));
+    } catch (e) { clear(body).append(errorBox(e)); }
+  }
+
   async function iocs() {
     clear(body);
     const admin = can("admin");
@@ -126,6 +142,38 @@ export async function render(ctx) {
       body.append(h("section", { class: "card", style: { marginBottom: "14px" } }, h("h2", {}, "Add indicators"), h("div", { class: "row" }, field("Type", kind), field("Value", value), field("Note", note), h("div", {}, add)),
         h("details", { style: { marginTop: "10px" } }, h("summary", {}, "Bulk import"), field("Lines", bulk), h("div", { class: "row" }, imp), report)));
     } else body.append(readOnlyNote("The indicator list can be changed by administrators only."));
+    const feedBox = h("div", {});
+    async function loadFeeds() {
+      let d;
+      try { d = await get("/iocs/feeds"); } catch (e) { clear(feedBox).append(errorBox(e, loadFeeds)); return; }
+      clear(feedBox).append(d.items.length ? dataTable({ caption: "Imported feeds", columns: [
+        { label: "Feed", render: (x) => h("strong", {}, x.name) }, { label: "Format", render: (x) => x.format }, { label: "Live indicators", render: (x) => fmtNum(x.live) },
+        { label: "Imported (UTC)", render: (x) => fmtTs(x.imported_at) }, { label: "Expires (UTC)", render: (x) => (x.expires_at ? fmtTs(x.expires_at) : "never") },
+        { label: "Skipped / invalid", render: (x) => `${fmtNum(x.skipped_existing)} / ${fmtNum(x.invalid)}` },
+        { label: "", render: (x) => (admin ? h("button", { class: "btn btn-sm btn-danger", onclick: async () => { if (await confirmDialog("Remove feed?", `${x.name} and its ${x.live} indicators will be removed.`, "Remove", true)) { try { await del(`/iocs/feeds/${encodeURIComponent(x.name)}`); } catch (e) { toast(e.message, "error"); } loadFeeds(); load(); } } }, "Remove") : null) },
+      ], rows: d.items }) : h("p", { class: "muted" }, "No feeds imported. NetShield never downloads feeds itself: fetch a file yourself and import it here."));
+    }
+    if (admin) {
+      const fname = h("input", { id: "feed-name", maxlength: 60, placeholder: "e.g. feodo-ipblocklist", "aria-label": "Feed name" });
+      const ffmt = select([["auto", "Detect automatically"], ["text", "Plain list"], ["csv", "CSV (abuse.ch style)"], ["misp", "MISP JSON"], ["stix", "STIX 2 bundle"]], "auto", () => {}, { id: "feed-format", "aria-label": "Feed format" });
+      const fttl = h("input", { id: "feed-ttl", type: "number", min: 0, max: 3650, value: 30, "aria-label": "Days until entries expire" });
+      const ffile = h("input", { id: "feed-file", type: "file", accept: ".txt,.csv,.json,.list", "aria-label": "Feed file" });
+      const fmsg = h("div", { id: "feed-msg", role: "status" });
+      const fgo = h("button", { class: "btn btn-primary", id: "feed-import", onclick: async () => {
+        const file = ffile.files[0];
+        if (!file) { toast("Choose a feed file first", "error"); return; }
+        fgo.disabled = true;
+        try {
+          const r = await post("/iocs/feeds", { name: fname.value.trim(), text: await file.text(), format: ffmt.value, ttl_days: Number(fttl.value) });
+          clear(fmsg).append(h("div", { class: "notice" }, `Feed "${r.name}" (${r.format}): ${fmtNum(r.added)} added, ${fmtNum(r.skipped_existing)} already listed, ${fmtNum(r.invalid)} invalid, ${fmtNum(r.ignored_other_types)} of other types ignored. ${r.note}`));
+          loadFeeds(); f.page = 1; load();
+        } catch (e) { clear(fmsg).append(errorBox(e)); } finally { fgo.disabled = false; }
+      } }, "Import feed");
+      body.append(h("section", { class: "card", id: "feed-card", style: { marginBottom: "14px" } }, h("h2", {}, "Threat-intelligence feeds"),
+        h("p", { class: "hint" }, "Import a feed file (plain list, abuse.ch CSV, MISP JSON or STIX 2 bundle). Importing the same name again replaces that feed's earlier entries. Your own entries are never overwritten. Entries expire after the chosen number of days (0 = never)."),
+        h("div", { class: "row" }, field("Feed name", fname), field("Format", ffmt), field("Expire after (days)", fttl), field("File", ffile), h("div", {}, fgo)), fmsg, feedBox));
+    } else body.append(h("section", { class: "card", style: { marginBottom: "14px" } }, h("h2", {}, "Threat-intelligence feeds"), feedBox));
+    loadFeeds();
     body.append(h("div", { class: "filters" }, field("Type", select([["", "Any"], ["ip", "IP / network"], ["domain", "Domain"]], f.kind, (v) => { f.kind = v; f.page = 1; load(); }, { "aria-label": "Type filter" })),
       field("Search", h("input", { placeholder: "value or note", "aria-label": "Search indicators", onchange: (e) => { f.q = e.target.value.trim(); f.page = 1; load(); } }))), results);
     async function load() {
@@ -135,7 +183,7 @@ export async function render(ctx) {
       if (!d.total) { clear(results).append(emptyState("No indicators", f.kind || f.q ? "Nothing matches the filter." : "NS-R010 stays silent until you list at least one.")); return; }
       clear(results).append(dataTable({ caption: "Indicators", columns: [
         { label: "Value", render: (r) => mono(r.value) }, { label: "Type", render: (r) => (r.kind === "ip" ? (r.value.includes("/") ? "network" : "IP") : "domain") },
-        { label: "Note", render: (r) => r.note || "–" }, { label: "Added by", render: (r) => r.added_by || "–" }, { label: "Added (UTC)", render: (r) => fmtTs(r.created_at) },
+        { label: "Note", render: (r) => r.note || "–" }, { label: "Source", render: (r) => r.feed || "manual" }, { label: "Added by", render: (r) => r.added_by || "–" }, { label: "Added (UTC)", render: (r) => fmtTs(r.created_at) },
         { label: "", render: (r) => (admin ? h("button", { class: "btn btn-sm btn-danger", onclick: async () => { if (await confirmDialog("Remove indicator?", `${r.value} will no longer be matched in future analyses.`, "Remove", true)) { try { await del(`/iocs/${r.id}`); toast("Indicator removed", "success"); load(); } catch (e) { toast(e.message, "error"); } } } }, "Remove") : "") },
       ], rows: d.items }), pager(d, (p) => { f.page = p; load(); }));
     }

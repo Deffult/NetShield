@@ -13,6 +13,7 @@ data/reports/
 *.db-wal
 *.db-shm
 .env
+
 # Runtime data and uploaded captures
 data/runtime/
 data/uploads/
