@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import socket
 import ssl
 import subprocess
 import threading
@@ -18,15 +20,20 @@ from app.core.config import Settings
 from app.main import create_app
 from conftest import ADMIN_PASSWORD, free_port
 
-pytestmark = pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl CLI not available")
+pytestmark = pytest.mark.skipif(shutil.which("openssl") is None or shutil.which("sh") is None or os.name == "nt", reason="needs the openssl CLI and a POSIX shell (the certificate script is a shell script)")
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "make_self_signed_cert.sh"
 
 
 @pytest.fixture(scope="module")
 def certs(tmp_path_factory) -> Path:
     d = tmp_path_factory.mktemp("certs")
-    subprocess.run([str(SCRIPT)], check=True, capture_output=True, env={"NETSHIELD_CERT_DIR": str(d), "PATH": "/usr/bin:/bin:/usr/local/bin"})
+    make_cert(d)
     return d
+
+
+def make_cert(d: Path, *names: str) -> None:
+    r = subprocess.run(["sh", str(SCRIPT), *names], capture_output=True, text=True, env={**os.environ, "NETSHIELD_CERT_DIR": str(d)})
+    assert r.returncode == 0, f"certificate script failed ({r.returncode}):\n{r.stdout}\n{r.stderr}\nopenssl: {subprocess.run(['openssl', 'version'], capture_output=True, text=True).stdout}"
 
 
 def start(tmp: Path, **kw):
@@ -61,7 +68,20 @@ def test_https_serves_the_app_with_hsts_and_secure_cookie(tmp_path, certs):
         assert r.status == 200
         assert r.headers["Strict-Transport-Security"].startswith("max-age=")
         assert "Secure" in r.headers["Set-Cookie"] and "HttpOnly" in r.headers["Set-Cookie"]
-        assert ctx.minimum_version >= ssl.TLSVersion.TLSv1_2
+        # what was actually negotiated (the client context's own minimum_version says nothing about the server and differs per OpenSSL build)
+        with socket.create_connection(("127.0.0.1", s.port), timeout=10) as raw, ctx.wrap_socket(raw, server_hostname="127.0.0.1") as tls:
+            assert tls.version() in ("TLSv1.2", "TLSv1.3"), tls.version()
+        # a client limited to TLS 1.1 must not get a session (either the client build refuses to try, or the server refuses it)
+        old = ssl.create_default_context(cafile=str(certs / "netshield.crt"))
+        try:
+            old.minimum_version = ssl.TLSVersion.MINIMUM_SUPPORTED
+            old.maximum_version = ssl.TLSVersion.TLSv1_1
+        except (ValueError, ssl.SSLError):
+            pass  # this OpenSSL cannot even offer TLS 1.1: nothing to refuse
+        else:
+            with pytest.raises((ssl.SSLError, OSError)):
+                with socket.create_connection(("127.0.0.1", s.port), timeout=10) as raw, old.wrap_socket(raw, server_hostname="127.0.0.1"):
+                    pass
         # a client that does not trust the certificate must be refused, not silently accepted
         with pytest.raises(urllib.error.URLError):
             login(f"https://127.0.0.1:{s.port}", ssl.create_default_context())
@@ -101,7 +121,7 @@ def test_bad_tls_configuration_refuses_to_start(tmp_path, certs):
             create_app(Settings(data_dir=tmp_path / "d", port=1, auth_enabled=True, **kw))
     other = tmp_path / "other"
     other.mkdir()
-    subprocess.run([str(SCRIPT), "other.test"], check=True, capture_output=True, env={"NETSHIELD_CERT_DIR": str(other), "PATH": "/usr/bin:/bin:/usr/local/bin"})
+    make_cert(other, "other.test")
     with pytest.raises(RuntimeError, match="rejected"):  # a key that does not belong to the certificate
         create_app(Settings(data_dir=tmp_path / "d2", port=1, auth_enabled=True, tls_cert=crt, tls_key=str(other / "netshield.key")))
 
