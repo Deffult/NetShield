@@ -75,6 +75,101 @@ mapping IdP groups onto project membership (an SSO user starts as a member of no
 page for configuring SSO. **Interop with a real IdP is untested** - the flow is exercised against a local provider with real
 signatures, not against Okta, Entra or Keycloak.
 
+## Single sign-on with SAML 2.0
+
+An admin configures one SAML 2.0 identity provider; users then sign in at the IdP and come back with a session. The flow
+is service-provider initiated: NetShield makes the AuthnRequest, and only a response that answers one of its own requests
+is accepted. `GET /api/v1/saml/provider` is public and returns only what a sign-in page needs (`enabled`, `name`), never
+the configuration.
+
+**Settings, and where they live.** The provider has no environment variable: it is one row in the `saml_providers` table,
+written only through `PUT /api/v1/saml/config`, so it travels with the database and a backup covers it. The settings that
+do come from the environment are the ones every sign-in path shares:
+
+* `NETSHIELD_SESSION_HOURS` (default 12, accepted range 1-720) is the session lifetime, and the session cookie is issued
+  with it as its `max_age`.
+* `NETSHIELD_COOKIE_SECURE`, or serving HTTPS with `NETSHIELD_TLS_CERT`/`NETSHIELD_TLS_KEY`, puts the `Secure` flag on
+  both the session cookie and the sign-in binding cookie.
+
+The pending sign-in attempts are `saml_requests`: one row per flow started, removed with the provider.
+
+**Configuring the identity provider.**
+
+* `GET /api/v1/saml/metadata` (public) returns the service provider metadata to hand to the IdP: `sp_entity_id` as the
+  entityID, `acs_url` as the assertion consumer service over HTTP-POST, `WantAssertionsSigned="true"`,
+  `AuthnRequestsSigned="false"`, and the unspecified NameID format. It answers `404 sso_not_configured` until a provider
+  exists.
+* `PUT /api/v1/saml/config` (admin) takes `idp_entity_id`, `sso_url`, `sp_entity_id`, `acs_url`, `certificate`,
+  `attribute` (default `memberOf`), `role_map`, `default_role` (default `viewer`), `name` (default `SAML`) and `enabled`.
+  `idp_entity_id` is what the assertion's `Issuer` is compared against; `sp_entity_id` is the `Audience` the assertion
+  must carry. `sso_url` and `acs_url` must be absolute http(s) URLs and must be https unless the host is loopback
+  (`127.0.0.1`, `localhost`, `::1`): assertions travel over that connection, so plain http to a remote host is refused
+  rather than warned about. `certificate` is the IdP's signing certificate in PEM and is required; it is parsed when
+  saved, so a wrong certificate is refused at configuration time and not at the first sign-in.
+* `GET /api/v1/saml/config` (admin) returns the configuration without the certificate: `has_certificate` says whether one
+  is stored, and the certificate itself is never sent back.
+* `DELETE /api/v1/saml/config` (admin) removes the provider and every pending sign-in attempt in one step.
+* Every change is audited: `saml.configure` records the endpoints, the attribute, the role map and the default role with
+  the certificate's SHA-256 rather than the certificate, and `saml.disable` records the removal.
+
+**What happens on a sign-in.** `GET /api/v1/saml/login` (public) writes one request row, sets the binding cookie
+`ns_saml_request` (HttpOnly, SameSite=Lax, scoped to `/api/v1/saml`, valid for 10 minutes) and redirects to the IdP with
+the AuthnRequest over the HTTP-Redirect binding. The IdP posts the response to `POST /api/v1/saml/acs` (public), which
+verifies the assertion before anything reads it and then:
+
+* spends the response's `InResponseTo` against the request row with a single conditional UPDATE, so a request id is used
+  once even when two responses carrying it arrive at the same time;
+* requires the binding cookie and compares it with the stored hash, so the request id alone is never enough - only the
+  browser that started the flow can finish it;
+* maps the role, creates or updates the local user, starts a session (HttpOnly, SameSite=Strict, path `/`) and redirects
+  to `/`.
+
+**Roles.** The role comes from the attribute named in `attribute` through the explicit `role_map`
+(`{"netshield-admins": "admin"}`). Every value in the map must be `viewer`, `analyst` or `admin`; an attribute value that
+is not in the map is ignored, and when several mapped values are present the highest role wins. A user with no mapped
+value gets `default_role`, which is `viewer` and **cannot be configured as `admin`** (the configuration is refused). The
+role is re-read at every sign-in, so a change in the directory takes effect at the user's next sign-in and is audited as
+`user.role_from_sso` with the old and the new role. A user SAML creates is given a random password nobody knows, so
+password sign-in for that account is impossible. SAML sets the global role only: it does not add anyone to a project, so
+an SSO user starts as a member of nothing.
+
+**Account linking is off, and a matching name never links.** A name at an identity provider is chosen by whoever registers
+there, so an assertion whose name matches an existing local account is refused with `409 account_conflict` and an audit
+entry `saml.link_refused`. SAML has no linking path at all; only OIDC has one, and it needs an administrator to switch it
+on and a verified email that matches exactly. An account SAML itself created is matched on the pair (`saml_issuer`,
+`saml_subject`), never on the name.
+
+**What it refuses.** Each of these is a refusal, not a warning, and the reason is audited as `saml.assertion_rejected`
+with its code:
+
+* a response that is not base64, carries no `SAMLResponse`, or is larger than 256 KiB (`413 response_too_large`);
+* a document with a DOCTYPE, which is refused before it is parsed, and a document that is not well-formed XML;
+* a response that does not hold exactly one assertion, an assertion with no signature or more than one, a signature that
+  does not reference that assertion by id, or an assertion that carries a comment;
+* a signature that is not rsa-sha256 over a sha256 digest with canonical XML and the enveloped-signature transform; SHA-1
+  and every other transform are refused;
+* a signature that does not verify against the configured certificate, an `Issuer` that is not `idp_entity_id`, an
+  `Audience` that is not `sp_entity_id`, a `Recipient` that is not `acs_url`, an assertion that is not valid yet, or one
+  that has expired or does not say when it expires (120 s of clock skew is allowed either way);
+* a response that answers no request this service started, one whose request id was already spent
+  (`invalid_request_id`), or one whose request expired after 10 minutes (`expired_request`);
+* a browser without the binding cookie or with the wrong one (`missing_binding`, `invalid_binding`);
+* a disabled account (`403 account_disabled`), or a name that already exists locally (`409 account_conflict`).
+
+A person who lands on a refusal gets a plain page (no script) that says what happened, tells them to contact their
+administrator and quotes the code as a reference; anything that is not a browser request gets the same reason as JSON. A
+successful sign-in is audited as `login` with `via: saml`, the issuer, the mapped role and the attribute value that
+produced it.
+
+**Not supported.** Single logout is the known gap: the route registry has seven `/saml` routes and none is a logout or
+SLO endpoint, so signing out of NetShield ends the local session and leaves the identity provider's session open - treat
+the IdP as the place to end a session. Also absent: IdP-initiated sign-in (a response that answers no request has no
+request id to spend, so it is refused by construction), encrypted assertions, a signed AuthnRequest (`AuthnRequestsSigned`
+is false in the metadata), more than one trusted signing certificate at a time (rotation is a coordinated change: upload
+the new certificate with `PUT /api/v1/saml/config`), attribute-to-project membership, account linking, and any UI page for
+configuring SAML - the provider is configured through the API and the metadata only. **Interop with a vendor IdP is
+untested**: the flow is exercised against a local provider, not against Okta, Entra or Keycloak.
+
 ## API tokens for integrations
 
 A browser signs in with a session cookie; an integration should not. API tokens are the credential for that:

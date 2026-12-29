@@ -81,7 +81,7 @@ Base path: `/api/v1`. Bodies are JSON unless noted. Every endpoint except those 
 | DELETE | `/api/v1/captures/{id}` | Delete a capture session, its file and derived data | Captures | admin |
 | POST | `/api/v1/captures/{id}/external-alerts` | Import Suricata eve.json or Zeek notice/intel log alerts for a capture, then re-analyze it (analyst) | Detection | analyst |
 | GET | `/api/v1/captures/{id}/external-alerts` | Summary of imported external alerts for a capture | Detection | viewer |
-| DELETE | `/api/v1/captures/{id}/external-alerts` | Remove imported external alerts for a capture (admin); optional ?source=suricata|zeek. Re-analyzes the capture. | Detection | admin |
+| DELETE | `/api/v1/captures/{id}/external-alerts` | Remove imported external alerts for a capture (admin); optional ?source=suricata\|zeek. Re-analyzes the capture. | Detection | admin |
 | GET | `/api/v1/captures/{id}/statistics` | Capture statistics (protocols, traffic over time, parser diagnostics) | Captures | viewer |
 | GET | `/api/v1/cases` | Incidents that can be opened as a case, newest and riskiest first | Case | viewer |
 | GET | `/api/v1/cases/{id}` | One case: incident, findings and every event in time order with its source | Case | viewer |

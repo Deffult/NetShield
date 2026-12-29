@@ -24,7 +24,7 @@ a("- **There is no real-world dataset in this evaluation.** No claim is made abo
 a("- Near-perfect scores on the in-distribution scenarios mean the rules do what they were designed to do on these shapes. "
   "The *evasion probes* further down are the more informative part: they show where detection fails.")
 a("- Risk and confidence scores are heuristic and **not calibrated probabilities**.\n")
-a("This run was made after the last change to parsing, rules, scoring and correlation (including the v4 passes for split exfiltration, slow brute force / lateral movement, jittered beacons and low-rate DNS). Later changes only touched documentation and the UI.\n")
+a("This run was made after the last change to parsing, rules, scoring and correlation (including the v4 passes for split exfiltration, slow brute force / lateral movement, jittered beacons and low-rate DNS). Nine rules have been added since it ran (NS-R015, NS-R018, NS-R019, NS-R022 to NS-R026 and NS-X003), and this run does not measure them: the per-rule figures below cover the 20 rules that existed when it ran.\n")
 a("## Method\n")
 a(f"- {ev['scenarios']} scenarios x {len(seeds)} seeds ({seeds[0]}-{seeds[-1]}) = {ev['runs']} captures, each analysed through the same pipeline as an upload.")
 a("- Ground truth is per device: a device is positive if the scenario made it malicious. A device is *flagged* if any finding or incident names it as the entity.")
@@ -86,7 +86,7 @@ else:
         a(f"| {x['scenario']} | {x['seed']} | {x['device']} | {', '.join(x['rules'])} |")
     a("\nThese are listed as found, not tuned away. If a rule named here was not changed in v4 (NS-R006 volume anomaly on `09_benign_high_volume`), the false positive is a pre-existing sensitivity that earlier seed ranges happened not to hit. The synthetic benign-high-volume traffic is deliberately a hard case for volume rules, and the finding text states that heavy benign transfers look the same. Earlier runs on other seeds produced a different single false positive (NS-R004 on `05_beacon`, seed 616), so the false-positive figure moves between seed ranges: read it as roughly 0-2 per 20 seeds on this generator, not as a guarantee.\n")
 a("## Reproduce\n")
-a("```\ncd backend\npython -m app.evaluation.evaluate --seeds 701-720 --out ../docs/evaluation_results.json\npython ../scripts/make_evaluation_md.py\n```\n")
+a(f"```\ncd backend\npython -m app.evaluation.evaluate --seeds {seeds[0]}-{seeds[-1]} --out ../docs/evaluation_results.json\npython ../scripts/make_evaluation_md.py\n```\n")
 a("Running with different seeds will give different counts. The 1M-packet scale test dominates the runtime (about two to three minutes here).\n")
 (root / "docs" / "EVALUATION.md").write_text("\n".join(L))
 print("wrote docs/EVALUATION.md", len("\n".join(L)), "bytes")

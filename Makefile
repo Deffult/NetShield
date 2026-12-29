@@ -13,7 +13,7 @@ help:
 
 install: ## Create a virtualenv and install pinned dependencies
 	$(PYTHON) -m venv .venv
-	$(PY) -m pip install -r backend/requirements-dev.txt
+	$(PY) -m pip install -r backend/requirements.txt -r backend/requirements-dev.txt
 
 run: ## Start NetShield on http://127.0.0.1:8000
 	cd backend && $(PY) -m app.main

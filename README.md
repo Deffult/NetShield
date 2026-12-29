@@ -183,6 +183,7 @@ the data volume is `ReadWriteOnce`. Upgrade, backup and restore are `scripts/upg
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | Module map, data model, live-capture isolation, stack deviations |
 | [CORPUS](docs/CORPUS.md) | The versioned regression corpus: captures and the findings each one must produce |
 | [COVERAGE](docs/COVERAGE.md) | Measured line coverage, the method, and the weakest files |
+| [DEMO_GUIDE](docs/DEMO_GUIDE.md) | A six-minute demo from generated captures to findings in the UI, with the expected result for each |
 | [DEPENDENCIES](docs/DEPENDENCIES.md) | The pinned set, the OSV gate, and what the gate does not cover |
 | [DETECTION_RULES](docs/DETECTION_RULES.md) | Rule logic, parameters, who may change them, limits, scoring and correlation |
 | [EVALUATION](docs/EVALUATION.md) | The synthetic evaluation: method, results, per-rule recall, tuning history |
@@ -190,6 +191,7 @@ the data volume is `ReadWriteOnce`. Upgrade, backup and restore are `scripts/upg
 | [INSTALLATION](docs/INSTALLATION.md) | Prerequisites, native install, Docker, offline install, first run |
 | [LIMITATIONS](docs/LIMITATIONS.md) | Everything not built, not tested or known to be weak, in one place |
 | [PERFORMANCE](docs/PERFORMANCE.md) | Measured API and pipeline numbers, with the machine and the command |
+| [PRIVACY](docs/PRIVACY.md) | What is stored, what is not, and what leaves the machine (nothing, by default) |
 | [QUEUE](docs/QUEUE.md) | How an analysis job moves through the durable queue |
 | [REAL_DATA_EVALUATION](docs/REAL_DATA_EVALUATION.md) | The tool and procedure for evaluating labelled real captures |
 | [ROADMAP](docs/ROADMAP.md) | 200 numbered candidate items with priority, effort and status |

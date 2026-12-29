@@ -120,3 +120,12 @@ details{border:1px solid var(--border);border-radius:8px;padding:8px 12px;backgr
 .case-event.k-note{border-left:3px solid var(--accent);padding-left:10px}
 .case-event.k-status{border-left:3px solid var(--ok);padding-left:10px}
 .case-event.k-context{border-left:3px solid var(--border);padding-left:10px}
+
+/* Related devices: five columns inside a narrow card, no horizontal scroll */
+.table-fit{table-layout:fixed;width:100%}
+.table-fit th,.table-fit td{padding-left:3px;padding-right:3px;font-size:11px;white-space:normal;overflow-wrap:anywhere}
+.table-fit th:nth-child(1),.table-fit td:nth-child(1){width:26%}
+.table-fit th:nth-child(2),.table-fit td:nth-child(2){width:16%}
+.table-fit th:nth-child(3),.table-fit td:nth-child(3){width:28%}
+.table-fit th:nth-child(4),.table-fit td:nth-child(4){width:15%}
+.table-fit th:nth-child(5),.table-fit td:nth-child(5){width:15%}
