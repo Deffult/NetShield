@@ -31,7 +31,11 @@ jobs:
       # read the skip list before believing the suite covered everything.
       - name: Test suite (browser tests included)
         working-directory: backend
-        run: python -m pytest -q -rs
+        env:
+          NETSHIELD_EVIDENCE_DIR: ${{ github.workspace }}/docs/test-evidence
+        run: |
+          mkdir -p ../docs/test-evidence
+          python -m pytest -q -rs --junitxml=../docs/test-evidence/junit.xml
       # The detection regression corpus: captures with recorded expected findings. Its own step so a rule change that
       # blinds a rule or makes it noisy fails by name, not buried in the test log. See docs/CORPUS.md.
       # Secret scanning: fail the build if a credential-looking string is committed. Its own corpus (must-catch and
@@ -52,3 +56,24 @@ jobs:
       # then merge the chunks with --merge before changing this number.
       - name: Coverage gate
         run: python scripts/coverage_gate.py --source backend/app --min 57 -- backend/tests
+
+      # SBOM: generated from the pinned set on every run and uploaded, so a dependency change shows up in the artefact
+      # even before docs/SBOM.json is re-recorded. See docs/DEPENDENCIES.md.
+      - name: Software bill of materials
+        run: python scripts/make_sbom.py --out docs/SBOM.json
+
+      # The generated record of this run: per-test result, purpose and UI screenshots, rendered from the evidence the
+      # suite just wrote into docs/test-evidence. Nothing else generates it. See docs/TESTING.md.
+      - name: Test report
+        run: python scripts/make_test_report.py
+
+      # Always upload: when the suite fails, the evidence and the report are what you need to see.
+      - name: Upload SBOM and test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-and-test-evidence
+          path: |
+            docs/SBOM.json
+            docs/test-evidence/
+          if-no-files-found: warn
