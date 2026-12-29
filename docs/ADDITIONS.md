@@ -183,8 +183,8 @@ traefik --configFile deploy/reverse-proxy/traefik.yml
 offline bundle installs into a fresh virtualenv inside `unshare -rn` and the installed package imports
 (`backend/tests/test_offline_install.py`). `install.sh` itself was syntax-checked and run with `--dry-run`; the service
 user, the systemd unit and starting the service were never executed here, so treat the first real run of `install.sh`
-as the test of those steps. The Docker and Kubernetes paths are documented but were not executed, for the same reason
-as #116:
+as the test of those steps. The Docker and Kubernetes paths were executed by the owner on 2026-12-29, but not in the build environment and not
+by the suite:
 
 ```
 docker compose up -d && kubectl apply -f deploy/kubernetes/netshield.yaml

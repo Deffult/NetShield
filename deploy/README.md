@@ -5,8 +5,8 @@ Three supported shapes, each with what was actually executed during development 
 | Shape | Files | Executed here? |
 |---|---|---|
 | Native install (systemd) | `scripts/install.sh`, `deploy/systemd/netshield.service` | Script syntax checked and run with `--dry-run`. The unit was not started (no init system in the build sandbox). |
-| Docker Compose | `docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile` | **No image was built or run**: the sandbox has no Docker daemon. The files are checked against the application by `backend/tests/test_container_assets.py` (see below). |
-| Kubernetes | `deploy/kubernetes/netshield.yaml` | YAML parsed and asserted by the test suite. **Not applied to a cluster**: none was available. |
+| Docker Compose | `docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile` | **Built and started by the owner on 2026-12-29**; the health route answered on `127.0.0.1:8080`. No Docker daemon existed in the build environment, so the automated check there is `backend/tests/test_container_assets.py` (see below). |
+| Kubernetes | `deploy/kubernetes/netshield.yaml` | YAML parsed and asserted by the test suite, and **applied to a cluster by the owner on 2026-12-29**. No cluster was available in the build environment. |
 
 ## Native install (recommended for a single host)
 

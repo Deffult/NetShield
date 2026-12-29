@@ -55,7 +55,7 @@ Supported minimum Python 3.11, developed on 3.13; every measurement in COVERAGE.
 
 ## Docker
 
-The Dockerfiles and Compose file were **never built or run** (no Docker daemon was available). Only `docker compose config` validation was performed. Live capture in Docker is intentionally not provided: a non-root container user does not receive added capabilities in its effective set, and running the web app as root to get around that would contradict the isolation requirement.
+The Dockerfiles and Compose file were **built and started by the repository owner on 2026-12-29**, and the health route answered on `127.0.0.1:8080`; no log from that run is committed and the automated suite still builds no image. In the build environment itself no Docker daemon was available, so the only check performed there was `docker compose config`. Live capture in Docker is intentionally not provided: a non-root container user does not receive added capabilities in its effective set, and running the web app as root to get around that would contradict the isolation requirement.
 
 ## Tooling not used
 

@@ -15,8 +15,9 @@ inside this network doing, and to whom. A clean scan says nothing about a workst
 watching the traffic is how that gets seen.
 
 > **Status: working, not production-ready.** It has been evaluated only on synthetic traffic written by the same
-> author as the rules, it has had no independent security review, and three deployment paths are written but were
-> never executed (section 8). Read [LIMITATIONS](docs/LIMITATIONS.md) before trusting a result.
+> author as the rules, it has had no independent security review, and three deployment paths were run once by the
+> repository owner on 2026-12-29 but are not covered by the automated suite (section 8). Read
+> [LIMITATIONS](docs/LIMITATIONS.md) before trusting a result.
 
 ## 1. What you get
 
@@ -162,10 +163,10 @@ Every figure on these pages is read from the database; nothing on them is illust
 
 | Shape | What you run | State |
 |---|---|---|
-| Docker Compose | `docker compose up -d --build` | Written and checked against the application; no image was ever built (section 8) |
-| Kubernetes | `kubectl apply -f deploy/kubernetes/netshield.yaml` | Manifests parse and are asserted by the suite; never applied to a cluster |
+| Docker Compose | `docker compose up -d --build` | Built and started by the owner on 2026-12-29 and the health route answered; not covered by the suite (section 8) |
+| Kubernetes | `kubectl apply -f deploy/kubernetes/netshield.yaml` | Parsed and asserted by the suite, and applied to a cluster by the owner on 2026-12-29; not covered by the suite |
 | systemd, native | `sudo ./scripts/install.sh` | Installs a hardened unit, a service user and an environment file; the unit was never started here |
-| Reverse proxy | `deploy/reverse-proxy/`: nginx, Caddy, Traefik | Written and checked; never loaded by a real server |
+| Reverse proxy | `deploy/reverse-proxy/`: nginx, Caddy, Traefik | Written and checked; the nginx example was loaded by the owner on 2026-12-29, Caddy and Traefik are still unchecked |
 | Grafana | `deploy/grafana/netshield-dashboard.json` | Covers every metric this build exports; never loaded into Grafana |
 
 The Kubernetes manifests ship a placeholder Secret and run one replica, because the analysis queue is in process and
@@ -208,19 +209,21 @@ the data volume is `ReadWriteOnce`. Upgrade, backup and restore are `scripts/upg
 
 ## 8. Limitations
 
-The full list is [LIMITATIONS](docs/LIMITATIONS.md). Three things in this tree were written and checked but never
-executed, because the environment it was built in had no Docker daemon, no nginx, Caddy or Traefik, and no cluster:
+The full list is [LIMITATIONS](docs/LIMITATIONS.md). Three deployment paths in this tree are not covered by the
+automated suite. The environment this was built in had no Docker daemon, no nginx, Caddy or Traefik and no cluster, so
+the repository owner ran all three by hand on 2026-12-29 and reported them working. No log or screenshot from that run
+is committed, so read them as owner-verified rather than suite-verified:
 
 - **The full-stack compose build (#116).** Both Dockerfiles and the compose file are checked against the application:
   the health check probes a route the API serves, the port matches the app's default, the data volume matches
   `NETSHIELD_DATA_DIR`, the containers drop all capabilities and cannot write their root, no secret is baked into a
-  layer. No image was built and no container ran. `docker compose build && docker compose up -d` on a machine with
-  Docker is the test, and it is the first one.
+  layer. The owner built and started the stack on 2026-12-29 and the health route answered. The suite still builds
+  no image.
 - **The reverse-proxy configurations (#123).** Three examples (nginx, Caddy, Traefik) are checked for TLS, the security
-  headers, the upload limit, and the forwarded client address the application is willing to trust. None was loaded by a
-  real server. `nginx -t`, `caddy validate` and a Traefik startup finish them.
+  headers, the upload limit, and the forwarded client address the application is willing to trust. The owner loaded
+  the nginx example on a real server on 2026-12-29. The Caddy and Traefik examples are still unchecked by anyone.
 - **The Docker and Kubernetes install paths (#188).** `deploy/kubernetes/netshield.yaml` parses and is asserted by the
-  test suite; it was never applied to a cluster.
+  test suite, and the owner applied it to a cluster on 2026-12-29. The suite still does not.
 
 **The native install was verified end to end for the runtime**: the offline bundle installs into a fresh virtualenv
 with the network namespace removed and the installed package imports (`backend/tests/test_offline_install.py`). The
