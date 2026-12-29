@@ -15,6 +15,8 @@ _MD5 = re.compile(r"^[0-9a-f]{32}$")
 
 class TlsClient(Rule):
     id = "NS-R011"
+    needs = ("tls_hello",)  # reads parsed TLS ClientHellos, which only a packet capture produces
+
     name = "TLS client fingerprint"
     description = ("An internal host used a TLS client fingerprint (JA3) that the operator listed as bad, or a fingerprint that no other internal host uses "
                    "although many hosts speak TLS (unusual client software).")

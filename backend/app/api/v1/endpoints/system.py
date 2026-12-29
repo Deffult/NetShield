@@ -15,7 +15,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from ....core.config import VERSION
 from ....database.db import loads
 from ....detection.baseline import reset_baselines
-from ..common import REGISTRY, ApiError, Query, paged, qint, route, services
+from ..common import REGISTRY, ApiError, Query, paged, qint, route, services, qstr
 
 
 @route("GET", "/health", "Liveness probe", "System", public=True)
@@ -86,7 +86,20 @@ def overview(request: Request) -> dict[str, Any]:
         "recent_incidents": recent, "traffic_trend": traffic, "protocol_distribution": protos,
         "detection_by_rule": [dict(r) for r in db.query(f"SELECT rule_id, COUNT(*) AS count FROM findings WHERE {w} GROUP BY rule_id ORDER BY rule_id", p)],
         "detection_by_severity": [dict(r) for r in db.query(f"SELECT severity, COUNT(*) AS count FROM findings WHERE {w} GROUP BY severity", p)],
+        # A silent feed makes every count above it a lie, so the dashboard carries it: the aggregates are not "green"
+        # while a sensor is stale.
+        "sensor_health": _sensor_health_summary(request),
     }
+
+
+def _sensor_health_summary(request: Request) -> dict[str, Any]:
+    from ....services import sensor_health as health_svc
+
+    svc = services(request)
+    rep = health_svc.report(svc.db, svc.netflow, svc.sensor_health_config())
+    return {"worst": rep["worst"], "stale": rep["stale"],
+            "sensors": [{"name": s["name"], "kind": s["kind"], "state": s["state"], "seconds_since": s["seconds_since"],
+                         "stale_after_seconds": s["stale_after_seconds"], "detail": s["detail"]} for s in rep["sensors"]]}
 
 
 # ---------------------------------------------------------------- topology
@@ -135,6 +148,11 @@ class SettingsPatch(BaseModel):
     live_max_seconds: int | None = Field(default=None, ge=1, le=86400)
     live_max_packets: int | None = Field(default=None, ge=1, le=5_000_000)
     retention_days: int | None = Field(default=None, ge=0, le=3650)
+    retention: dict | None = None
+    retention_interval_hours: float | None = Field(default=None, ge=0, le=8760)
+    # how often the escalation sweep runs. 0 turns the timer off; anything else is at least 5 seconds. Admin only, and
+    # the change is recorded by the settings.update audit entry below.
+    escalation_sweep_seconds: float | None = Field(default=None, ge=0, le=86400)
 
 
 @route("GET", "/settings", "Application settings and effective runtime limits", "System")
@@ -146,7 +164,7 @@ def get_settings(request: Request) -> dict[str, Any]:
             "privacy": {"payload_storage": False, "external_telemetry": False, "cloud_upload": False, "raw_uploads_retained_until_deleted": True}}
 
 
-@route("PATCH", "/settings", "Update live-capture defaults and data retention", "System", SettingsPatch, role="admin")
+@route("PATCH", "/settings", "Update live-capture defaults, data retention and how often the escalation sweep runs", "System", SettingsPatch, role="admin")
 def patch_settings(request: Request, body: SettingsPatch) -> dict[str, Any]:
     svc = services(request)
     s = svc.get_settings()
@@ -156,18 +174,46 @@ def patch_settings(request: Request, body: SettingsPatch) -> dict[str, Any]:
         s["live_defaults"]["max_packets"] = min(body.live_max_packets, svc.settings.live_max_packets)
     if body.retention_days is not None:
         s["retention_days"] = body.retention_days
+    if body.retention is not None:
+        s["retention"] = body.retention  # per-class policy: captures/findings/audit/reports, each {days, keep?}
+    if body.retention_interval_hours is not None:
+        s["retention_interval_hours"] = body.retention_interval_hours  # 0 turns the scheduled job off
+    if body.escalation_sweep_seconds is not None:
+        if 0 < body.escalation_sweep_seconds < 5:
+            raise ApiError(422, "invalid_setting", "escalation_sweep_seconds must be 0 (off) or at least 5")
+        s["escalation_sweep_seconds"] = body.escalation_sweep_seconds  # 0 turns the timer off
     svc.save_settings(s)
+    svc.set_escalation_interval(s.get("escalation_sweep_seconds", 60))  # takes effect without a restart
     svc.db.audit("user", "settings.update", "", body.model_dump(exclude_none=True))
     return get_settings(request)
 
 
+@route("GET", "/maintenance/retention", "What the per-class retention policy would delete (nothing is deleted)", "System", status=200, role="admin")
+def retention_plan(request: Request) -> dict[str, Any]:
+    return request.app.state.svc.retention_plan()
+
+
+@route("POST", "/maintenance/retention", "Apply the per-class retention policy, or report what it would do with ?dry_run=1", "System", status=200, role="admin")
+def retention_run(request: Request) -> dict[str, Any]:
+    svc = request.app.state.svc
+    if request.query_params.get("dry_run") in ("1", "true", "yes"):
+        return svc.retention_plan()
+    out = svc.retention_apply()
+    svc.db.audit("user", "retention.apply.requested", "", out["removed"])
+    return out
+
+
 @route("POST", "/maintenance/purge", "Delete captures older than the configured retention period now", "System", status=200, role="admin")
 def purge(request: Request) -> dict[str, Any]:
+    """Delete captures older than the retention period. With ?dry_run=1 it reports what it would delete, per data class."""
     svc = services(request)
     days = svc.get_settings()["retention_days"]
     if not days:
         raise ApiError(409, "conflict", "retention_days is 0 (keep forever); set a retention period first")
-    return {"captures_removed": svc.purge(days), "retention_days": days}
+    if qstr(request, "dry_run") in ("1", "true", "yes"):
+        return svc.retention_preview(days)
+    removed = svc.purge(days)
+    return {"captures_removed": removed, "retention_days": days}
 
 
 @route("GET", "/baselines", "Per-device behavioural baseline summary for a project", "Baselines")

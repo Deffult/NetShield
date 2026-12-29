@@ -1,0 +1,54 @@
+name: CI
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install dependencies (pinned)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+      - name: Lint (ruff)
+        run: ruff check backend/app backend/tests scripts
+      - name: Byte-compile every module
+        run: python -m compileall -q backend/app scripts
+      # Three live-capture tests need CAP_NET_RAW. Grant it to the interpreter when the runner allows it, so they run
+      # rather than skip; if the grant fails they skip, with their reason printed by the -rs below. This step cannot fail
+      # the build: a runner that cannot grant the capability is not a broken build.
+      - name: Grant raw-socket capability for the live-capture tests (best effort)
+        run: |
+          PY=$(readlink -f "$(which python)")
+          sudo setcap cap_net_raw+eip "$PY" && echo "granted CAP_NET_RAW to $PY" || echo "could not grant CAP_NET_RAW: the live-capture tests will skip, and their reasons are printed below"
+      # -rs prints the reason for every skip in the short summary. A green run is not the same as every test having run:
+      # read the skip list before believing the suite covered everything.
+      - name: Test suite (browser tests included)
+        working-directory: backend
+        run: python -m pytest -q -rs
+      # The detection regression corpus: captures with recorded expected findings. Its own step so a rule change that
+      # blinds a rule or makes it noisy fails by name, not buried in the test log. See docs/CORPUS.md.
+      # Secret scanning: fail the build if a credential-looking string is committed. Its own corpus (must-catch and
+      # must-not-flag) is asserted by the test suite; this step is the repository gate. See docs/SECRET_SCANNING.md.
+      - name: Secret scanning
+        run: python scripts/scan_secrets.py
+      # Dependency vulnerability gate: the pinned set must match the recorded audit and carry no known advisory.
+      # Offline on purpose - it compares against docs/dependency-audit.json, so CI needs no network and a dependency
+      # change without a re-recorded audit fails here. See docs/DEPENDENCIES.md.
+      - name: Dependency vulnerability gate
+        run: python scripts/check_dependencies.py
+      - name: Detection regression corpus
+        working-directory: backend
+        run: python -m app.regression.corpus --manifest ../corpus/manifest.json
+      # Threshold 57 is the measured whole-suite figure (59.4% of backend/app, see docs/COVERAGE.md) minus 2 points,
+      # so a normal change does not fail the build but a real regression does. Re-measure with:
+      #   python scripts/coverage_gate.py --source backend/app --min 0 --json-out chunk.json -- <pytest args>
+      # then merge the chunks with --merge before changing this number.
+      - name: Coverage gate
+        run: python scripts/coverage_gate.py --source backend/app --min 57 -- backend/tests

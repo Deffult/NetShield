@@ -9,7 +9,7 @@ from starlette.requests import Request
 
 from ....detection.ioc_norm import guess_kind, normalize
 from ....collectors.threat_feeds import FORMATS, MAX_ENTRIES, parse as parse_feed
-from ..common import ApiError, Query, paged, qstr, route, services
+from ..common import ApiError, Query, paged, qint, qstr, route, services
 
 MAX_IOCS = 50_000
 MAX_IMPORT_LINES = 5_000
@@ -140,12 +140,21 @@ def import_feed(request: Request, body: FeedBody) -> dict[str, Any]:
 
 @route("GET", "/iocs/feeds", "List imported feeds with their live indicator counts", "Detection")
 def list_feeds(request: Request) -> dict[str, Any]:
+    """Paged like every other list: the number of feeds is small today, and a response that grows with the table is
+    the same bug whether the table has three rows or three thousand."""
     db = services(request).db
     now = time.time()
+    # ioc_feeds is keyed by name, so the shared Query helper's "id DESC" tie-break does not apply here
+    size = qint(request, "page_size", 50, 1, 200) or 50
+    page = qint(request, "page", 1, 1, 10 ** 6) or 1
+    total = int(db.scalar("SELECT COUNT(*) FROM ioc_feeds") or 0)
     rows = db.query("SELECT f.*, (SELECT COUNT(*) FROM iocs i WHERE i.feed=f.name AND (i.expires_at IS NULL OR i.expires_at>?)) AS live, "
-                    "(SELECT MIN(expires_at) FROM iocs i WHERE i.feed=f.name) AS expires_at FROM ioc_feeds f ORDER BY imported_at DESC", (now,))
+                    "(SELECT MIN(expires_at) FROM iocs i WHERE i.feed=f.name) AS expires_at FROM ioc_feeds f "
+                    "ORDER BY f.imported_at DESC LIMIT ? OFFSET ?", (now, size, (page - 1) * size))
     manual = db.scalar("SELECT COUNT(*) FROM iocs WHERE feed=''")
-    return {"items": [{**dict(r), "expired": r["expires_at"] is not None and r["expires_at"] <= now} for r in rows], "manual_entries": manual}
+    return {"items": [{**dict(r), "expired": r["expires_at"] is not None and r["expires_at"] <= now} for r in rows],
+            "total": total, "page": page, "page_size": size, "pages": max(1, -(-total // size)),
+            "manual_entries": manual}
 
 
 @route("DELETE", "/iocs/feeds/{name}", "Remove a feed and all of its indicators (admin)", "Detection", role="admin")

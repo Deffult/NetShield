@@ -12,13 +12,20 @@ from typing import Any
 from ..core.config import Settings
 from ..database.db import Database, dumps, loads
 from ..detection.baseline import load_persisted, update_baselines
+from ..detection.profiles import load_profiles, record_drift, update_profiles
+from ..detection.rules.host_egress import update_egress_history
+from ..detection.tls_history import load_inventory, update_inventory
 from ..detection.correlation import correlate
+from .rule_studio import load_enabled_rules
+from .assets import sync_assets
 from ..detection.engine import ALL_RULES, default_rule_rows, run_detection
 from ..investigation.incidents import build_incident
 from ..investigation.timeline import build_timeline
 from ..processing.normalizer import ip_scope
 from ..processing.pcapio import CaptureFormatError
-from .pipeline import Cancelled, PipelineResult, process_capture
+from .pipeline import Cancelled, CaptureStream, PipelineResult, flows_from_records, process_capture
+from . import profiles as profile_svc
+from . import queue as job_queue
 
 log = logging.getLogger("netshield.analysis")
 WINDOW_SECONDS = 10
@@ -44,8 +51,20 @@ def seed_rules(db: Database) -> None:
             )
 
 
+def profile_config(db: Database, project_id: int | None) -> dict[str, dict[str, Any]]:
+    """The rule configuration with the project's threshold profile merged in (stored rule params still win)."""
+    config = load_rule_config(db)
+    if project_id is None:
+        return config
+    try:
+        return profile_svc.apply_to_config(config, profile_svc.for_project(db, project_id))
+    except Exception:  # a broken profile must not stop an analysis; the rule defaults still apply
+        return config
+
+
 def load_rule_config(db: Database) -> dict[str, dict[str, Any]]:
-    return {r["id"]: {"enabled": bool(r["enabled"]), "params": loads(r["params"], {}), "severity": r["severity"]} for r in db.query("SELECT * FROM detection_rules")}
+    return {r["id"]: {"enabled": bool(r["enabled"]), "params": loads(r["params"], {}), "severity": r["severity"],
+                      "edited": bool(r["edited_at"])} for r in db.query("SELECT * FROM detection_rules")}
 
 
 class AnalysisService:
@@ -54,10 +73,15 @@ class AnalysisService:
         self._pool = ThreadPoolExecutor(max_workers=settings.workers, thread_name_prefix="analysis")
         self._cancel: dict[int, threading.Event] = {}
         self._lock = threading.Lock()
+        # Rolling snapshots of a live capture reuse one stream per capture, so a pass parses only the bytes added since
+        # the previous one. The state is in memory on purpose: it is dropped with the process, and a pass that finds no
+        # stream (after a restart) reads the file from the start rather than trusting a stale offset.
+        self._streams: dict[int, CaptureStream] = {}
         self.on_complete: Callable[[int], None] | None = None  # set by the service container (notifications)
 
     # -- control ---------------------------------------------------------
     def submit(self, capture_id: int) -> int:
+        """Queue an analysis. With the worker enabled the job waits for a worker; otherwise it runs on the pool."""
         cap = self.db.one("SELECT id, status FROM capture_sessions WHERE id=?", (capture_id,))
         if cap is None:
             raise NotFound("capture not found")
@@ -66,13 +90,55 @@ class AnalysisService:
         active = self.db.one("SELECT id FROM analysis_jobs WHERE capture_id=? AND status IN ('queued','running')", (capture_id,))
         if active:
             raise ConflictError(f"analysis job {active['id']} is already active for this capture")
-        job_id = self.db.execute("INSERT INTO analysis_jobs(capture_id,status,stage,created_at) VALUES (?,?,?,?)", (capture_id, "queued", "queued", time.time()))
+        job_id = job_queue.enqueue(self.db, capture_id, self.settings.queue_max)  # raises QueueFull when saturated
         with self._lock:
             self._cancel[job_id] = threading.Event()
         self.db.execute("UPDATE capture_sessions SET status='queued', error=NULL WHERE id=?", (capture_id,))
-        self.db.audit("system", "analysis.submit", f"capture:{capture_id}", {"job_id": job_id})
-        self._pool.submit(self._run, job_id, capture_id)
+        self.db.audit("system", "analysis.submit", f"capture:{capture_id}", {"job_id": job_id, "queue": job_queue.depth(self.db)})
+        if not self.settings.worker_enabled:
+            self._pool.submit(self._run, job_id, capture_id)  # legacy path: run in-process, no worker loop
         return job_id
+
+    def run_job(self, job_id: int, capture_id: int, beat: Any = None) -> None:
+        """Entry point used by the queue worker; ``beat`` extends the job's lease while it runs."""
+        self._run(job_id, capture_id, beat)
+
+    def cancel_and_wait(self, job_id: int, timeout: float = 3.0) -> dict[str, Any]:
+        """Request cancellation and report what actually happened, not what was asked for.
+
+        Setting the event is a request; the work stops when the worker next checks it (every 1024 packets, and at each
+        stage boundary). So this waits, briefly, for the job row to reach a terminal state and reports the row's real
+        status. If the deadline passes with the job still running it says so - ``stopped: false`` - rather than telling
+        the caller a cancel succeeded while packets are still being parsed.
+        """
+        started = time.monotonic()
+        row = self.db.one("SELECT status, capture_id FROM analysis_jobs WHERE id=?", (job_id,))
+        if row is None:
+            raise NotFound("job not found")
+        if row["status"] not in ("queued", "running"):
+            return {"job_id": job_id, "capture_id": row["capture_id"], "status": row["status"], "stopped": True,
+                    "waited_ms": 0, "note": f"the job had already ended ({row['status']}); nothing to cancel", "was_running": False}
+        self.cancel(job_id)
+        deadline = started + max(0.0, timeout)
+        status = row["status"]
+        while time.monotonic() < deadline:
+            fresh = self.db.one("SELECT status FROM analysis_jobs WHERE id=?", (job_id,))
+            if fresh is not None:
+                status = fresh["status"]
+                if status not in ("queued", "running"):
+                    break
+            time.sleep(0.02)
+        waited = int((time.monotonic() - started) * 1000)
+        stopped = status not in ("queued", "running")
+        if status == "cancelled":
+            note = "cancelled and stopped"
+        elif stopped:
+            note = f"the job ended {status} before the cancel landed"
+        else:
+            note = ("still running: the cancel is recorded and the worker stops at its next checkpoint "
+                    f"(every 1024 packets); it did not stop within {waited} ms")
+        return {"job_id": job_id, "capture_id": row["capture_id"], "status": status, "stopped": stopped,
+                "waited_ms": waited, "note": note, "was_running": True}
 
     def cancel(self, job_id: int) -> bool:
         row = self.db.one("SELECT status FROM analysis_jobs WHERE id=?", (job_id,))
@@ -103,7 +169,7 @@ class AnalysisService:
         raise TimeoutError(f"job {job_id} did not finish in {timeout}s")
 
     # -- execution -------------------------------------------------------
-    def _run(self, job_id: int, capture_id: int) -> None:
+    def _run(self, job_id: int, capture_id: int, beat: Any = None) -> None:
         with self._lock:
             ev = self._cancel.setdefault(job_id, threading.Event())
         # a worker thread has its own DB connection (Database is thread-local)
@@ -114,29 +180,50 @@ class AnalysisService:
             db.execute("UPDATE analysis_jobs SET status='running', stage='parsing', started_at=? WHERE id=?", (time.time(), job_id))
             db.execute("UPDATE capture_sessions SET status='analyzing' WHERE id=?", (capture_id,))
             cap = db.one("SELECT * FROM capture_sessions WHERE id=?", (capture_id,))
-            if cap is None or not cap["file_path"]:
-                raise CaptureFormatError("capture has no stored file")
+            if cap is None:
+                raise CaptureFormatError("capture does not exist")
             last = [0.0]
 
             def progress(frac: float, n: int) -> None:
                 now = time.time()
+                if beat is not None:
+                    beat()
                 if now - last[0] >= 0.4:
                     last[0] = now
                     db.execute("UPDATE analysis_jobs SET progress=?, packets_processed=? WHERE id=?", (round(frac * 0.8, 4), n, job_id))
 
-            res = process_capture(cap["file_path"], self.settings, source=cap["source"], iface=cap["interface"] or "", window_seconds=WINDOW_SECONDS, progress=progress, cancelled=ev.is_set)
+            if cap["file_path"]:
+                with self._lock:
+                    stream = self._streams.get(capture_id)
+                if stream is not None:
+                    # a rolling pass already parsed part of this file: finish it from where that pass stopped
+                    res = stream.feed(cap["file_path"], progress=progress, cancelled=ev.is_set)
+                    stream.finish()  # the capture is complete: close every open flow before detection and persistence
+                else:
+                    res = process_capture(cap["file_path"], self.settings, source=cap["source"], iface=cap["interface"] or "", window_seconds=WINDOW_SECONDS, progress=progress, cancelled=ev.is_set)
+            else:
+                # a capture with no file came from a log source: build the context from the records the import staged.
+                # Its capabilities are flows only, so rules that read packets are skipped with a reason (see Rule.needs).
+                records = [loads(r["record"], {}) for r in db.query("SELECT record FROM ingest_flows WHERE capture_id=? ORDER BY position", (capture_id,))]
+                if not records:
+                    raise CaptureFormatError("capture has no stored file and no imported flow records")
+                res = flows_from_records(records, WINDOW_SECONDS, origin=cap["source"])
             if ev.is_set():
                 raise Cancelled()
             db.execute("UPDATE analysis_jobs SET stage='detecting', progress=0.85 WHERE id=?", (job_id,))
             ctx = res.ctx
             ctx.persisted = load_persisted(db, cap["project_id"], exclude_capture=capture_id)
+            ctx.profiles = load_profiles(db, cap["project_id"])
+            ctx.tls_history = load_inventory(db, cap["project_id"], exclude_capture=capture_id)
             ctx.set_iocs([dict(r) for r in db.query("SELECT kind, value, CASE WHEN feed != '' THEN '[' || feed || '] ' || note ELSE note END AS note FROM iocs WHERE expires_at IS NULL OR expires_at > ?", (time.time(),))])
             ctx.external_alerts = [{**dict(r), "mitre": loads(r["mitre"], [])} for r in db.query("SELECT * FROM external_alerts WHERE capture_id=?", (capture_id,))]
-            det = run_detection(ctx, load_rule_config(db))
+            det = run_detection(ctx, profile_config(db, cap["project_id"]), load_enabled_rules(db), budget_ms=self.settings.rule_budget_ms)
             if ev.is_set():
                 raise Cancelled()
             db.execute("UPDATE analysis_jobs SET stage='persisting', progress=0.92 WHERE id=?", (job_id,))
-            summary = self._persist(cap, res, det)
+            summary = self._persist(cap, res, det, analysed_offset=res.reader.end_offset)
+            if cap["file_path"] and stream is not None:
+                stream.commit()
             db.execute("UPDATE analysis_jobs SET status='completed', stage='done', progress=1, packets_processed=?, finished_at=? WHERE id=?", (res.ctx.packets, time.time(), job_id))
             db.audit("system", "analysis.completed", f"capture:{capture_id}", {"job_id": job_id, **summary})
             if self.on_complete:
@@ -155,6 +242,7 @@ class AnalysisService:
         finally:
             with self._lock:
                 self._cancel.pop(job_id, None)
+                self._streams.pop(capture_id, None)  # the final analysis consumed the stream
 
     def rolling(self, capture_id: int, snapshot_path: str) -> dict[str, Any]:
         """Analyse a snapshot of a capture that is still being written. Same pipeline and rules as a final analysis, but the
@@ -164,13 +252,23 @@ class AnalysisService:
         cap = db.one("SELECT * FROM capture_sessions WHERE id=?", (capture_id,))
         if cap is None or cap["status"] != "capturing":
             raise ConflictError("capture is not running")
-        res = process_capture(snapshot_path, self.settings, source=cap["source"], iface=cap["interface"] or "", window_seconds=WINDOW_SECONDS)
+        with self._lock:
+            stream = self._streams.get(capture_id)
+            if stream is None:
+                stream = CaptureStream(self.settings, source=cap["source"], iface=cap["interface"] or "", window_seconds=WINDOW_SECONDS)
+                self._streams[capture_id] = stream
+        res = stream.feed(snapshot_path)  # parses only what this snapshot added to the last one
         ctx = res.ctx
         ctx.persisted = load_persisted(db, cap["project_id"], exclude_capture=capture_id)
+        ctx.profiles = load_profiles(db, cap["project_id"])
+        ctx.tls_history = load_inventory(db, cap["project_id"], exclude_capture=capture_id)
         ctx.set_iocs([dict(r) for r in db.query("SELECT kind, value, CASE WHEN feed != '' THEN '[' || feed || '] ' || note ELSE note END AS note FROM iocs WHERE expires_at IS NULL OR expires_at > ?", (time.time(),))])
         ctx.external_alerts = []
-        det = run_detection(ctx, load_rule_config(db))
-        summary = self._persist(cap, res, det, partial=True)
+        det = run_detection(ctx, profile_config(db, cap["project_id"]), load_enabled_rules(db), budget_ms=self.settings.rule_budget_ms)
+        summary = self._persist(cap, res, det, partial=True, analysed_offset=res.reader.end_offset)
+        stream.commit()  # only now may the next pass resume past these bytes
+        summary["incremental"] = stream.incremental
+        summary["parsed_from_byte"] = res.reader.start_offset
         db.audit("system", "analysis.rolling", f"capture:{capture_id}", summary)
         if self.on_complete:
             try:
@@ -184,7 +282,7 @@ class AnalysisService:
         self.db.execute("UPDATE capture_sessions SET status='error', error=? WHERE id=?", (msg, capture_id))
 
     # -- persistence -----------------------------------------------------
-    def _persist(self, cap: Any, res: PipelineResult, det: Any, partial: bool = False) -> dict[str, Any]:
+    def _persist(self, cap: Any, res: PipelineResult, det: Any, partial: bool = False, analysed_offset: int | None = None) -> dict[str, Any]:
         ctx, db = res.ctx, self.db
         cid, pid = cap["id"], cap["project_id"]
         now = time.time()
@@ -204,12 +302,12 @@ class AnalysisService:
                 )
             # flows: inserted in order; ids are read back (executemany does not update lastrowid)
             rows = [
-                (pid, cid, f.src_ip, f.dst_ip, f.src_port, f.dst_port, f.proto, f.app, f.first_seen, f.last_seen, f.packets_fwd, f.packets_rev, f.bytes_fwd, f.bytes_rev, f.tcp_flags, f.state)
+                (pid, cid, f.src_ip, f.dst_ip, f.src_port, f.dst_port, f.proto, f.app, f.first_seen, f.last_seen, f.packets_fwd, f.packets_rev, f.bytes_fwd, f.bytes_rev, f.tcp_flags, f.state, ctx.flow_origin)
                 for f in ctx.flows
             ]
             for i in range(0, len(rows), 5000):
                 c.executemany(
-                    "INSERT INTO flows(project_id,capture_id,src_ip,dst_ip,src_port,dst_port,proto,app_proto,first_seen,last_seen,packets_fwd,packets_rev,bytes_fwd,bytes_rev,tcp_flags,state) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO flows(project_id,capture_id,src_ip,dst_ip,src_port,dst_port,proto,app_proto,first_seen,last_seen,packets_fwd,packets_rev,bytes_fwd,bytes_rev,tcp_flags,state,origin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     rows[i : i + 5000],
                 )
             flow_ids = [r[0] for r in c.execute("SELECT id FROM flows WHERE capture_id=? ORDER BY id", (cid,))]
@@ -288,7 +386,17 @@ class AnalysisService:
                 "cold_start_devices": len(det.cold_start_devices), "flows_evicted": res.flows_evicted, "truncated_by_packet_limit": res.truncated_by_limit,
                 "dns_events": len(ctx.dns), "tls_hellos": len(ctx.tls_hellos), "tls_hellos_dropped": ctx.tls_dropped, "arp_events": len(ctx.arp), "capture_format": res.reader.format, "linktypes": sorted(res.reader.linktypes),
                 "duplicate_packets_dropped": res.parse.duplicates,
+                # measured on this host for this capture: see docs/PERFORMANCE.md before reading it as a benchmark
+                "rule_ms": dict(sorted(det.rule_ms.items(), key=lambda kv: -kv[1])),
+                "rule_budget_ms": self.settings.rule_budget_ms,
             }
+            if det.rule_budget_exceeded:
+                stats["rule_budget_exceeded"] = det.rule_budget_exceeded
+            retention = ctx.retention() if hasattr(ctx, "retention") else {}
+            if retention:
+                # memory was bounded, and this is the receipt: what was folded away, over what time range, and by which
+                # sources. Absent when nothing was dropped, so a complete result never carries the field.
+                stats["flow_retention"] = retention
             prev = c.execute("SELECT stats FROM capture_sessions WHERE id=?", (cid,)).fetchone()
             try:
                 prev_stats = json.loads(prev[0]) if prev and prev[0] else {}
@@ -296,6 +404,10 @@ class AnalysisService:
                 prev_stats = {}
             if isinstance(prev_stats.get("live"), dict):
                 stats["live"] = prev_stats["live"]  # keep the capture helper's final status (stop reason, kernel drops, privilege drop)
+            if analysed_offset is not None:
+                # committed with the rows above, in the same transaction: the offset can never claim bytes the database
+                # does not hold, so a crash between passes resumes at a boundary that is known to be complete
+                c.execute("UPDATE capture_sessions SET analysed_offset=? WHERE id=?", (int(analysed_offset), cid))
             if partial:  # rolling analysis of a capture that is still running: keep it 'capturing', record progress, change nothing else
                 stats["rolling"] = {"runs": int((prev_stats.get("rolling") or {}).get("runs", 0)) + 1, "last_run_at": now, "packets": res.parse.total, "findings": len(det.findings), "incidents": n_inc}
                 c.execute("UPDATE capture_sessions SET packets_total=?, bytes_total=?, first_ts=?, last_ts=?, stats=? WHERE id=?", (res.parse.total, ctx.bytes, ctx.first_ts, ctx.last_ts, dumps(stats), cid))
@@ -309,4 +421,22 @@ class AnalysisService:
         for f in det.findings:
             contaminated.setdefault(f.entity, []).append((f.first_seen - WINDOW_SECONDS, f.last_seen + WINDOW_SECONDS))
         update_baselines(db, pid, cid, ctx, contaminated, WINDOW_SECONDS, {"window_seconds": WINDOW_SECONDS, "method": "median/MAD"})
-        return {"findings": len(det.findings), "incidents": stats["incidents"], "flows": len(ctx.flows)}
+        record_drift(db, pid, cid, det.findings)
+        update_profiles(db, pid, cid, ctx)
+        update_egress_history(db, pid, cid, ctx)
+        update_inventory(db, pid, cid, ctx)
+        sync_assets(db, pid)
+        from . import sla as sla_svc
+
+        sla_svc.stamp_missing(db)  # any incident created in this run (or older) gets its deadline, from its own start
+        summary = {"findings": len(det.findings), "incidents": stats["incidents"], "flows": len(ctx.flows),
+                   "dependency_drops": len(getattr(det, "dependency_drops", [])),
+                   "dependency_notes": len(getattr(det, "dependency_notes", []))}
+        # what this source could not be checked for, kept in the capture's stats so the answer survives the request
+        skipped, partial = getattr(det, "rule_skipped", {}), getattr(det, "rule_partial", {})
+        if skipped or partial:
+            summary["rules_skipped"] = dict(skipped)
+            summary["rules_partially_checked"] = dict(partial)
+            db.execute("UPDATE capture_sessions SET stats=? WHERE id=?",
+                       (dumps({**stats, "rule_coverage": {"skipped": summary["rules_skipped"], "partial": summary["rules_partially_checked"]}}), cid))
+        return summary

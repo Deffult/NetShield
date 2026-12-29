@@ -23,7 +23,7 @@ Live capture helper ┘   (reader)  (never raises)    (bounded)       (windows, 
 | `detection/` | `context` (windows, DNS and ARP events), `rules/*` (eleven rules + imported-alert rules + behavioural deviation), `baseline` (median/MAD, persisted per-device baselines), `scoring`, `correlation`, `engine`. |
 | `investigation/` | Incident assembly, evidence selection, timeline. |
 | `collectors/` | `filters` (safe filter grammar), `interfaces`, `pcap` (upload validation and safe storage), `capture_helper` (privileged helper, separate process), `live` (supervisor). |
-| `services/` | `analysis` (background jobs, cancellation, transactional persistence, rolling analysis of running captures), `auth` (users, sessions, TOTP), `notify` (webhook/syslog/email), `container` (wiring, retention, shutdown). |
+| `services/` | `analysis` (background jobs, cancellation, transactional persistence, rolling analysis of running captures), `auth` (users, sessions, TOTP), `notify` (webhook/syslog/email), `container` (wiring, retention, the escalation sweep timer, shutdown), `scheduler` (the interval timers shared by retention and the escalation sweep). |
 | `reporting/` | Script-free HTML and JSON reports. |
 | `api/v1/` | Route registry (also feeds OpenAPI), consistent error schema, pagination, endpoints. |
 | `testdata/`, `evaluation/` | Pure-Python synthetic scenario generator and the evaluation harness. |

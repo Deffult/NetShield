@@ -1,5 +1,5 @@
 import { get, patch, post } from "../api.js";
-import { h, clear, loading, errorBox, emptyState, toast, fmtNum, fmtBytes, fmtTs, fmtScore, sevBadge, statusBadge, dataTable, pager, field, select, kv, mono, scoreMeter, SEVERITIES } from "../ui.js";
+import { h, clear, loading, errorBox, emptyState, toast, copyLink, fmtNum, fmtBytes, fmtTs, fmtScore, sevBadge, statusBadge, dataTable, pager, field, select, kv, mono, scoreMeter, SEVERITIES } from "../ui.js";
 import { indicatorList, breakdownTable, findingDrawer, mitreChips } from "./detection.js";
 import { navigate } from "../main.js";
 import { can, session, readOnlyNote } from "../auth.js";
@@ -19,7 +19,14 @@ export async function render(ctx) {
     let d;
     try { d = await get("/incidents", { capture_id: scope.captureId, ...f, page_size: 25 }); } catch (e) { clear(results).append(errorBox(e, load)); return; }
     clear(results);
-    if (!d.items.length) { results.append(emptyState("No incidents", f.status || f.severity ? "No incident matches these filters." : "No incident was generated from the analyzed data. That means no rule fired under the current thresholds, not that the network is safe.")); return; }
+    if (!d.items.length) {
+      let why = f.status || f.severity ? "No incident matches these filters." : "No incident was generated from the analyzed data. That means no rule fired under the current thresholds, not that the network is safe.";
+      // a signed-in user who belongs to no project sees an empty app for a reason worth naming, not "no rule fired"
+      if (!f.status && !f.severity && session.authEnabled) {
+        try { const p = await get("/projects", { page_size: 1 }); if (!p.items.length) why = "You are not a member of any project, so there is nothing to show. Ask an administrator to add you to the project you need."; } catch { /* keep the generic explanation */ }
+      }
+      results.append(emptyState("No incidents", why)); return;
+    }
     results.append(dataTable({ caption: "Incidents", sort: { key: f.sort, order: f.order }, onSort: (k, o) => { f.sort = k; f.order = o; load(); }, onRow: (r) => navigate("incidents", [r.id]),
       columns: [{ label: "ID", render: (r) => `#${r.id}` }, { label: "Severity", sort: "severity", render: (r) => sevBadge(r.severity) }, { label: "Title", cls: "wrap", render: (r) => r.title }, { label: "Category", render: (r) => r.category }, { label: "Source", render: (r) => mono(r.src_ips.join(", ")) },
         { label: "Findings", cls: "num", render: (r) => r.finding_count }, { label: "Risk", sort: "risk", cls: "num", render: (r) => fmtScore(r.risk_score) }, { label: "Conf.", sort: "confidence", cls: "num", render: (r) => fmtScore(r.confidence_score) },
@@ -41,6 +48,7 @@ async function detail(ctx, id) {
     const statusSel = select(STATUSES.map((s) => [s, s]), i.status, async (v) => { try { await patch(`/incidents/${id}`, { status: v }); toast(`Status set to ${v}`, "success"); } catch (e) { toast(e.message, "error"); } load(); }, { "aria-label": "Incident status", disabled: !can("analyst") });
     const mkReport = async (format) => { try { const r = await post("/reports", { incident_id: id, format }); toast(`${format.toUpperCase()} report created`, "success"); window.open(`${r.download_url}${format === "html" ? "?inline=1" : ""}`, "_blank", "noopener"); } catch (e) { toast(e.message, "error"); } };
     box.append(h("div", { class: "page-head" }, h("div", {}, h("div", { class: "row" }, sevBadge(i.severity), h("span", { class: "muted" }, `Incident #${i.id} · ${i.category}`)), h("h1", {}, i.title), h("p", {}, i.summary)),
+      copyLink(`#/incidents/${i.id}`),
       h("div", { class: "row" }, field("Status", statusSel), can("analyst") ? h("button", { class: "btn", onclick: () => mkReport("html") }, "HTML report") : null, can("analyst") ? h("button", { class: "btn", onclick: () => mkReport("json") }, "JSON report") : null)));
     box.append(h("div", { class: "grid g2" },
       h("section", { class: "card", style: { gridColumn: "1 / -1" } }, h("h2", {}, "Scores"), h("div", { class: "grid g2" }, scoreMeter("Risk", i.risk_score, "risk"), scoreMeter("Confidence", i.confidence_score, "conf")),

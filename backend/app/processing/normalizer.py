@@ -24,6 +24,7 @@ class Packet:
     dst_mac: str | None = None
     icmp_type: int | None = None
     dns: dict[str, Any] | None = None
+    dhcp: dict[str, Any] | None = None  # parsed BOOTP/DHCP header and options (ports 67/68 only)
     arp: dict[str, Any] | None = None
     tls: dict[str, Any] | None = None  # parsed ClientHello (ja3, sni) when this TCP segment carries one
     iface: str = ""

@@ -25,8 +25,8 @@ def test_empty_state_is_informative_and_clean(pg):
 
 
 def test_every_page_renders_empty_without_errors(pg):
-    """All 8 pages and their tabs render with no data and without error states, JS exceptions or CSP violations."""
-    for route in ("overview", "capture", "traffic", "map", "detection", "incidents", "reports", "settings", "detection?tab=rules", "detection?tab=baselines", "traffic?tab=devices", "traffic?tab=stats"):
+    """Every page and its tabs render with no data and without error states, JS exceptions or CSP violations."""
+    for route in ("overview", "capture", "traffic", "map", "detection", "studio", "behaviour", "assets", "case", "triage", "integrations", "regression", "evidence", "evaluation", "security", "audit", "incidents", "reports", "settings", "setup", "detection?tab=rules", "detection?tab=baselines", "traffic?tab=devices", "traffic?tab=stats"):
         go(pg, route)
         assert pg.locator("main .state-error").count() == 0, route
         pg.shot(f"Empty page: {route}", "Renders an explanatory empty state, no error box.")
@@ -49,7 +49,8 @@ def test_upload_through_ui_then_dashboard_matches_api(pg, scenario_dir):
     assert tiles["Packets analyzed"].replace(",", "") == str(ov["packets_analyzed"]) == str(cap["packets_parsed"])
     assert tiles["Flows processed"].replace(",", "") == str(cap["stats"]["flows"])
     assert tiles["Open incidents"] == "4"
-    assert "Recent incidents" in txt and pg.locator("main tbody tr").count() == 4
+    # scoped to the incidents table: the page has a second table now (sensor health), and this assertion is about incidents
+    assert "Recent incidents" in txt and pg.locator("main section:has(h2:text-is('Recent incidents')) tbody tr").count() == 4
     assert pg.locator("svg.svg-chart").count() == 1 and pg.locator("svg.svg-donut").count() == 1
     assert not pg.problems, pg.problems
 
@@ -267,6 +268,18 @@ def test_no_leaked_null_undefined_or_nan_on_any_page_with_data(pg, scenario_dir)
     assert not pg.problems, pg.problems
 
 
+def test_security_model_page_shows_the_decisions_and_the_gaps(pg):
+    """The page a reviewer reads: who may change what, whether it is audited, and what the product does not protect."""
+    go(pg, "security")
+    text = pg.inner_text("main")
+    assert "Who may change a security-relevant decision" in text
+    assert "Who may change it" in text and "Audited" in text
+    assert "What is not protected" in text
+    assert "independent security review" in text.lower()
+    assert not pg.problems, pg.problems
+    pg.shot("Security model page", "Decisions table with who may change each one and whether it is audited.")
+
+
 def test_indicator_list_in_ui_drives_an_incident_end_to_end(pg, scenario_dir: Path):
     """Add one indicator and bulk-import another in the UI, analyze a capture that contacts them, and find the resulting incident; invalid lines are reported."""
     go(pg, "detection?tab=iocs")
@@ -304,7 +317,9 @@ def test_new_detection_rules_visible_and_editable_with_list_parameters(pg):
     for rid in ("NS-R007", "NS-R008", "NS-R009", "NS-R010"):
         assert rid in pg.inner_text("main")
     pg.shot("Rules and thresholds with the new rules", "R007 exfiltration, R008 brute force, R009 lateral movement and R010 indicator match join the original seven.")
-    r7 = pg.locator("section:has-text('NS-R007'), article:has-text('NS-R007'), .rule:has-text('NS-R007')").last
+    # each rule is its own card whose heading is "<id> · <name>"; match the heading, not any mention of the id in a
+    # description (later rules cite earlier ones in their limitations text)
+    r7 = pg.locator("section.card").filter(has_text="NS-R007 ·").first
     r7.locator("input[aria-label='allow_destinations']").fill("203.0.113.0/24, 198.51.100.7")
     r7.locator("button:has-text('Save')").click()
     pg.wait_for_selector(".toast-success:has-text('NS-R007 saved')")
@@ -477,4 +492,135 @@ def test_live_capture_panel_shows_interim_analysis_and_incident_link(pg, tmp_pat
     pg.click("#roll-view")
     wait_until(lambda: len(rows(pg)) >= 1, 15, "the interim incident is listed")
     pg.shot("Interim incident while capturing", "The incident created by the rolling analysis is already in the Incidents list although the capture has not finished.")
+    assert not pg.problems, pg.problems
+
+
+def test_the_dashboard_says_which_feeds_are_watched_and_which_are_not(pg):
+    """A fresh install has one feed and it is off: the dashboard says "not watching" rather than looking healthy."""
+    go(pg, "overview")
+    pg.shot("Sensor health on a fresh install", "The feed is listed as not watching: silence and never-started are different failures and the page says which one this is.")
+    txt = pg.inner_text("#sensor-health")
+    assert "netflow" in txt and "Not watching" in txt, txt
+    assert "Nothing is being watched here" in txt or "nothing is being watched here" in txt, txt
+    assert "Receiving" not in txt, "an off feed must not read as receiving"
+    assert "All watched feeds are receiving" not in txt, "the headline must not contradict the row: nothing is watching"
+    assert pg.locator("#sensor-health .notice").count() == 0, "an off feed is not an alert"
+    assert not pg.problems, pg.problems
+
+
+def test_a_feed_that_went_quiet_is_visible_on_the_dashboard(pg):
+    """The failure this panel exists for: a counter that still looks healthy and a feed that has been silent for an hour."""
+    import socket
+    import time
+
+    st, out, _ = pg.srv.request("PATCH", f"{A}/netflow/collector", {"enabled": True, "bind_host": "127.0.0.1", "port": 0})
+    assert st == 200, out
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+        sk.sendto(b"\x00\x05" + b"\x00" * 22, ("127.0.0.1", out["bound_port"]))
+    svc = pg.srv.app.state.svc
+    wait_until(lambda: svc.netflow.last_datagram_at is not None)
+    go(pg, "overview")
+    healthy = pg.inner_text("#sensor-health")
+    assert "Receiving" in healthy and "All watched feeds are receiving" in healthy, healthy
+    assert pg.locator("#sensor-health .notice").count() == 0, "a receiving feed is not an alert"
+    svc.netflow.last_datagram_at = time.time() - 3600  # an hour of silence, with the received counter still at 1
+    svc.sweep_sensor_health()
+    pg.reload()  # the same hash does not re-render: reload so the panel reads the state that just changed
+    go(pg, "overview")
+    pg.shot("Sensor health: a feed that went quiet", "The banner names the feed and the row reads Silent; the flows counted on this page cannot be trusted while that is true.")
+    txt = pg.inner_text("#sensor-health")
+    assert "No data received: netflow" in txt, txt
+    assert "Silent" in txt and "1 h ago" in txt, txt
+    assert pg.locator("#sensor-health .notice.bad").count() == 1
+    assert pg.locator("#sensor-health [role=alert]").count() == 1, "the alert is announced, not only coloured"
+    assert not pg.problems, pg.problems
+
+
+def test_the_entity_timeline_shows_one_host_across_two_captures(pg, scenario_dir):
+    """The item's whole claim: one address, every capture, one axis - driven through the page, not the API."""
+    ip = None
+    for _ in range(2):
+        upload(pg, scenario_dir / "02_port_scan.pcap")
+    # both uploads must be analysed before the timeline is read: upload() returns as soon as any row reads "analyzed",
+    # which the first capture already satisfies, so a second capture can still be queued at that moment
+    wait_until(lambda: [c["status"] for c in pg.srv.get(f"{A}/captures")[1]["items"]] == ["analyzed", "analyzed"],
+               timeout=60, what="both captures to finish analysing")
+    incs = pg.srv.get(f"{A}/incidents")[1]["items"]
+    ip = incs[0]["src_ips"][0]
+    go(pg, "timeline")
+    pg.fill("#entity-ip", ip)
+    pg.click("#entity-load")
+    pg.wait_for_selector("#entity-timeline tbody tr", timeout=15000)
+    pg.shot("Entity timeline", "One address across two captures: flows and incidents on one axis, each row naming its capture.")
+    rows = pg.locator("#entity-timeline tbody tr")
+    assert rows.count() > 0
+    first = pg.inner_text("#entity-timeline tbody tr:first-child")
+    assert ip in first or "flow" in first or "incident" in first, first
+    # the page has to agree with the API for the same address: same capture count, same flow count
+    api = pg.srv.get(f"{A}/timeline/{ip}?page_size=100")[1]
+    assert pg.srv.get(f"{A}/captures")[1]["total"] == 2, "the two uploads must be two captures for this to mean anything"
+    assert api["total"] > 0 and api["items"]
+    summary = pg.inner_text("#entity-summary")
+    assert ip in summary and f"{api['entity']['captures']} capture(s)" in summary, summary
+    assert f"{api['counts']['flow']:,}" in summary or f"{api['counts']['flow']}" in summary, summary
+    assert not pg.problems, pg.problems
+
+
+def test_the_entity_timeline_refuses_a_name_and_says_why(pg):
+    go(pg, "timeline")
+    pg.fill("#entity-ip", "example.com")
+    pg.click("#entity-load")
+    pg.wait_for_selector("main .state-error, main .form-error, main .toast", timeout=10000)
+    txt = pg.inner_text("main")
+    assert "address" in txt.lower(), txt
+
+
+def _wait_for_query(pg, param: str, present: bool = True, timeout: int = 15000) -> None:
+    """Wait until the address bar carries (or has dropped) a query parameter.
+
+    A pivot is applied by a click handler that pushes the new URL and re-renders: the click returns before either has
+    happened, and any selector the old table already satisfies returns immediately. So the URL is the thing to wait for.
+    """
+    # the whole href, hash included: this app routes in the fragment, so location.search is empty for a pivot
+    pg.wait_for_function("([p, want]) => location.href.includes(p + '=') === want",
+                         arg=[param, present], timeout=timeout)
+
+
+def test_clicking_a_flow_field_pivots_the_flow_list(pg, scenario_dir):
+    """#32: a field in a flow is a way into every other flow that shares it, not a dead end."""
+    upload(pg, scenario_dir / "10_mixed.pcap")
+    go(pg, "traffic")
+    pg.wait_for_selector("main tbody tr", timeout=15000)
+    first_dst = pg.inner_text("main tbody tr:first-child td:nth-child(3)")
+    addr = first_dst.split(":")[0]
+    pg.click("main tbody tr:first-child a.pivot[data-pivot=dst_ip]")
+    # Wait for the address bar, not for a row: the row this pivot came from is still in the old table, so a selector
+    # wait is satisfied before the click's handler has run, and the URL assertion then races the re-render.
+    _wait_for_query(pg, "dst_ip")
+    pg.shot("Pivot from a flow field", "Clicking the destination address filters the flow list to that address; the URL carries the pivot.")
+    assert "dst_ip=" in pg.url, pg.url
+    # Wait for the rendered list to match the pivot, not just for rows to exist: the URL is pushed before the table is
+    # re-rendered, so a snapshot taken then reads the old list or, between renders, an empty one.
+    pg.wait_for_function(
+        "([sel, needle]) => { const els = [...document.querySelectorAll(sel)];"
+        " return els.length > 0 && els.every(e => e.innerText.includes(needle)); }",
+        arg=["main tbody tr td:nth-child(3)", addr], timeout=15000)
+    # one snapshot of the rendered cells: re-counting rows while the list re-renders can read a half-updated table
+    cells = pg.eval_on_selector_all("main tbody tr td:nth-child(3)", "els => els.map(e => e.innerText)")
+    assert cells, "the pivot left no rows at all"
+    for text in cells:
+        assert addr in text, f"a row survived the pivot that does not match it: {text!r}"
+    # the pivot is visible and removable: a filter the reader cannot see is one they cannot undo
+    chips = pg.inner_text("#pivot-chips")
+    assert "dst_ip" in chips and addr in chips, chips
+    pg.click("#pivot-chips button")
+    _wait_for_query(pg, "dst_ip", present=False)
+    # the chip is removed by the same re-render that drops the URL, so wait for the element to go rather than for a
+    # count taken the instant the click returns
+    pg.wait_for_selector("#pivot-chips", state="detached", timeout=15000)
+    assert "dst_ip=" not in pg.url, pg.url
+    pg.click("main tbody tr:first-child")
+    pg.wait_for_selector(".drawer a.pivot", timeout=10000)
+    kinds = {pg.get_attribute(f".drawer a.pivot >> nth={i}", "data-pivot") for i in range(pg.locator(".drawer a.pivot").count())}
+    assert {"src_ip", "dst_ip", "proto", "state"} <= {k for k in kinds if k}, kinds
     assert not pg.problems, pg.problems

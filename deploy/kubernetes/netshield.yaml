@@ -1,0 +1,116 @@
+# NetShield on Kubernetes: one Deployment, one PVC, one Service, one Ingress.
+# NOT APPLIED to a cluster during development (no cluster was available). `python3 -c "import yaml; yaml.safe_load(...)"`
+# is what the test suite checks, plus the presence of probes, resource limits and a non-root security context.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: netshield
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: netshield-secrets
+  namespace: netshield
+type: Opaque
+stringData:
+  # Replace these before applying. NETSHIELD_ADMIN_PASSWORD must be at least 10 characters; the account is forced to
+  # change it at first sign-in. NETSHIELD_SECRET_KEY seals the stored integration secrets: 32 bytes, hex or base64.
+  NETSHIELD_ADMIN_PASSWORD: "change-me-before-applying"
+  NETSHIELD_SECRET_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: netshield-data
+  namespace: netshield
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 50Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netshield
+  namespace: netshield
+spec:
+  replicas: 1            # the analysis queue is in-process: run one replica per data volume
+  strategy:
+    type: Recreate       # the volume is ReadWriteOnce; a rolling update would deadlock on it
+  selector:
+    matchLabels: { app: netshield }
+  template:
+    metadata:
+      labels: { app: netshield }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: netshield
+          image: ghcr.io/example/netshield:0.1.0   # build from backend/Dockerfile and push to your registry
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef: { name: netshield-secrets }
+          env:
+            - name: NETSHIELD_DATA_DIR
+              value: /data
+            - name: NETSHIELD_HOST
+              value: 0.0.0.0
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet: { path: /api/v1/ready, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /api/v1/health, port: 8000 }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: { cpu: "500m", memory: "512Mi" }
+            limits: { cpu: "2", memory: "2Gi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: netshield-data }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: netshield
+  namespace: netshield
+spec:
+  selector: { app: netshield }
+  ports:
+    - port: 80
+      targetPort: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: netshield
+  namespace: netshield
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  tls:
+    - hosts: ["netshield.example.internal"]
+      secretName: netshield-tls
+  rules:
+    - host: netshield.example.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: netshield
+                port: { number: 80 }

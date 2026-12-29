@@ -13,6 +13,9 @@ export async function render(ctx) {
     let o;
     try { o = await get("/overview", { capture_id: scope.captureId }); } catch (e) { clear(body).append(errorBox(e, load)); return; }
     clear(body);
+    // The sensor panel goes above the captures check on purpose: a fresh install with nothing watched is exactly when
+    // "no feed has ever started" needs to be visible, and it must not be hidden behind an empty-state page.
+    body.append(sensorPanel(o.sensor_health));
     if (!o.captures_analyzed) {
       body.append(emptyState("No analyzed captures yet", "Upload a PCAP/PCAPNG file or run an authorized live capture. Results will appear here once analysis finishes.", h("a", { class: "btn btn-primary", href: "#/capture" }, "Go to Capture Manager")));
       return;
@@ -35,4 +38,71 @@ export async function render(ctx) {
       h("p", { class: "muted" }, "Risk and confidence are heuristic scores (0–100), not calibrated probabilities.")));
   }
   await load();
+}
+
+// ---------------------------------------------------------------- sensor health
+// A feed that stopped receiving an hour ago looks like a quiet network on a page that counts flows: the counter is
+// large and nothing is red. So the panel leads with the state, which comes from when data last arrived.
+const SENSOR_STATE = {
+  healthy: "Receiving",
+  stale: "Silent",
+  never_started: "Not watching",
+  started_no_data: "Waiting for data",
+  failed: "Failed",
+  unwatched: "Not judged",
+};
+
+function ago(seconds) {
+  if (seconds === null || seconds === undefined) return "never";
+  const n = Math.max(0, Math.round(seconds));
+  if (n < 90) return `${n} s ago`;
+  if (n < 3600) return `${Math.round(n / 60)} min ago`;
+  if (n < 172800) return `${Math.round(n / 3600)} h ago`;
+  return `${Math.round(n / 86400)} d ago`;
+}
+
+function headline(sensors, worst) {
+  // "All watched feeds are receiving" must never appear next to a feed that is not watching: that is the green board
+  // this panel exists to contradict.
+  if (worst === "stale") return "A feed has gone quiet";
+  if (worst === "failed") return "A feed is failing";
+  if (!sensors.length) return "No feed is configured";
+  if (sensors.every((s) => s.state === "never_started")) return "No feed is watching";
+  if (sensors.some((s) => s.state === "started_no_data")) return "Waiting for the first data";
+  if (sensors.some((s) => s.state === "unwatched")) return "Silence is not judged";
+  return "All watched feeds are receiving";
+}
+
+function sensorPanel(sh) {
+  const sensors = (sh && sh.sensors) || [];
+  const worst = (sh && sh.worst) || "ok";
+  const stale = (sh && sh.stale) || [];
+  const card = h("section", { class: "card", id: "sensor-health", style: { marginBottom: "14px" } },
+    h("div", { class: "row between" }, h("h2", {}, "Sensor health"),
+      h("span", { class: "muted" }, headline(sensors, worst))));
+  if (worst === "stale") {
+    card.append(h("div", { class: "notice bad", role: "alert", style: { marginBottom: "10px" } },
+      h("strong", {}, "No data received: "), `${stale.join(", ")}. Every figure on this page that depends on that feed is stale until it resumes.`));
+  } else if (worst === "failed") {
+    card.append(h("div", { class: "notice bad", role: "alert", style: { marginBottom: "10px" } },
+      h("strong", {}, "A feed is failing. "), "It is not silent, it is broken: the reason is in the state below."));
+  }
+  if (!sensors.length) {
+    card.append(h("p", { class: "muted" }, "No continuous feed is configured in this build."));
+    return card;
+  }
+  card.append(h("div", { class: "table-wrap" }, h("table", { class: "table" },
+    h("thead", {}, h("tr", {}, ["Feed", "State", "Last data", "Judged after"].map((x) => h("th", { scope: "col" }, x)))),
+    h("tbody", {}, sensors.map((s) => h("tr", {},
+      h("td", {}, mono(s.name), s.kind ? h("span", { class: "muted" }, ` (${s.kind})`) : null),
+      h("td", {}, h("span", { class: `ss-${s.state}` }, SENSOR_STATE[s.state] || s.state),
+        s.detail ? h("div", { class: "muted", style: { fontSize: "12px" } }, s.detail) : null),
+      h("td", {}, ago(s.seconds_since)),
+      h("td", {}, s.state === "unwatched" ? "not judged" : `${fmtNum(s.stale_after_seconds)} s`)))))));
+  const off = sensors.every((s) => s.state === "never_started");
+  card.append(h("p", { class: "muted" },
+    off
+      ? "No feed is running, so nothing is being watched here. Silence is not the same failure as a feed that went quiet, and this panel says which one you have."
+      : "A feed's state comes from when data last arrived, not from a counter being zero: a large counter with an hour of silence reads as silent. File imports are not judged here, because an import arrives when someone imports it."));
+  return card;
 }

@@ -11,6 +11,7 @@ from typing import Any
 
 from ..core.config import Settings
 from ..core import totp
+from ..core.secrets import box as secret_box
 from ..core.security import DUMMY_HASH, LoginThrottle, hash_password, new_token, password_problem, token_digest, verify_password
 from ..database.db import Database
 
@@ -36,7 +37,8 @@ class AuthError(Exception):
 class AuthService:
     def __init__(self, db: Database, settings: Settings):
         self.db, self.settings = db, settings
-        self.throttle = LoginThrottle()
+        self.throttle = LoginThrottle(max_failures=5, window=300.0)          # per account: the account lock's trigger
+        self.ip_throttle = LoginThrottle(max_failures=25, window=300.0)      # per client address: burst guard only
         if settings.auth_enabled:
             self._bootstrap()
 
@@ -63,33 +65,44 @@ class AuthService:
                 f.chmod(0o600)
             except OSError:
                 log.warning("could not write %s", f)
-            log.warning("FIRST START: created user 'admin' with generated password: %s  (also in %s, mode 0600). Change it at first login.", pw, f)
+            # the password itself is deliberately NOT logged: it goes only into the 0600 file
+            log.warning("FIRST START: created user 'admin' with a generated password. It is in %s (mode 0600); change it at first login and delete the file.", f)
         else:
             log.warning("FIRST START: created user 'admin' with the password from NETSHIELD_ADMIN_PASSWORD")
 
     # ---------------------------------------------------------------- sessions
     def login(self, username: str, password: str, client: str, otp: str = "") -> tuple[User, str]:
         keys = (f"u:{username.lower()}", f"ip:{client}")
-        wait = self.throttle.retry_after(*keys)
+        row = self.db.one("SELECT * FROM users WHERE username = ?", (username,))
+        locked = self._lock_remaining(row)
+        if locked:
+            self.db.audit("system", "login.locked", username[:40], {"client": client, "seconds_left": locked})
+            raise AuthError(429, "account_locked", f"this account is locked after repeated failures; try again in {locked} s or ask an administrator to unlock it", locked)
+        wait = max(self.throttle.retry_after(keys[0]), self.ip_throttle.retry_after(keys[1]))
         if wait:
             raise AuthError(429, "too_many_attempts", f"too many failed sign-in attempts; try again in {wait} s", wait)
-        row = self.db.one("SELECT * FROM users WHERE username = ?", (username,))
         ok = verify_password(password, row["password_hash"] if row else DUMMY_HASH)  # same work either way
         if not row or not ok or not row["enabled"]:
-            self.throttle.failure(*keys)
+            self.throttle.failure(keys[0])
+            self.ip_throttle.failure(keys[1])
+            self._note_failure(row)
             self.db.audit("system", "login.failed", username[:40], {"client": client})
             raise AuthError(401, "invalid_credentials", "invalid username or password")
         if row["totp_enabled"]:
             if not otp:
                 raise AuthError(401, "mfa_required", "a verification code is required")  # password was right; no session, not counted as a failure
             if not self._check_second_factor(row, otp):
-                self.throttle.failure(*keys)
+                self.throttle.failure(keys[0])
+                self.ip_throttle.failure(keys[1])
                 self.db.audit("system", "login.mfa_failed", username[:40], {"client": client})
                 raise AuthError(401, "invalid_credentials", "invalid verification code")
-        self.throttle.success(*keys)
+        self.throttle.success(keys[0])
+        self.ip_throttle.success(keys[1])
+        self.db.execute("UPDATE users SET failed_logins=0, locked_until=NULL WHERE id=?", (row["id"],))
         token = new_token()
         now = time.time()
-        self.db.execute("INSERT INTO sessions(token_hash,user_id,created_at,expires_at,last_used) VALUES (?,?,?,?,?)", (token_digest(token), row["id"], now, now + self.settings.session_hours * 3600, now))
+        self.db.execute("INSERT INTO sessions(token_hash,user_id,created_at,expires_at,last_used,client) VALUES (?,?,?,?,?,?)",
+                        (token_digest(token), row["id"], now, now + self.settings.session_hours * 3600, now, client[:60]))
         self.db.execute("UPDATE users SET last_login=? WHERE id=?", (now, row["id"]))
         self.db.audit(row["username"], "login", row["username"], {"client": client})
         return User(row["id"], row["username"], row["role"], bool(row["must_change"])), token
@@ -97,7 +110,7 @@ class AuthService:
     # ---------------------------------------------------------------- second factor (TOTP)
     def _check_second_factor(self, row: Any, otp: str) -> bool:
         """An authenticator code (each time step usable once) or a single-use recovery code."""
-        step = totp.verify(row["totp_secret"], otp, int(row["totp_last_step"]))
+        step = totp.verify(secret_box(self.settings).open(row["totp_secret"]), otp, int(row["totp_last_step"]))
         if step is not None:
             self.db.execute("UPDATE users SET totp_last_step=? WHERE id=?", (step, row["id"]))
             return True
@@ -119,7 +132,8 @@ class AuthService:
         if r and r["totp_enabled"]:
             raise AuthError(409, "conflict", "MFA is already enabled; disable it first to enrol a new device")
         secret = totp.new_secret()
-        self.db.execute("UPDATE users SET totp_secret=?, totp_last_step=0 WHERE id=?", (secret, user.id))
+        self.db.execute("UPDATE users SET totp_secret=?, totp_last_step=0 WHERE id=?",
+                        (secret_box(self.settings).seal(secret), user.id))
         return {"secret": secret, "otpauth_uri": totp.otpauth_uri(secret, user.username), "digits": totp.DIGITS, "period": totp.STEP}
 
     def mfa_enable(self, user: User, code: str) -> list[str]:
@@ -128,7 +142,7 @@ class AuthService:
             raise AuthError(409, "conflict", "start enrolment first (POST /auth/mfa/setup)")
         if r["totp_enabled"]:
             raise AuthError(409, "conflict", "MFA is already enabled")
-        step = totp.verify(r["totp_secret"], code)
+        step = totp.verify(secret_box(self.settings).open(r["totp_secret"]), code)
         if step is None:
             raise AuthError(422, "validation_error", "that code is not valid; check the device clock and try again")
         codes = totp.new_recovery_codes()
@@ -177,6 +191,76 @@ class AuthService:
         if token:
             self.db.execute("DELETE FROM sessions WHERE token_hash=?", (token_digest(token),))
 
+    def logout_all(self, user: User, keep_current: str | None = None) -> int:
+        """Revoke every session of this user. With ``keep_current`` the session in use is spared."""
+        if keep_current:
+            n = int(self.db.scalar("SELECT COUNT(*) FROM sessions WHERE user_id=? AND token_hash != ?", (user.id, token_digest(keep_current))) or 0)
+            self.db.execute("DELETE FROM sessions WHERE user_id=? AND token_hash != ?", (user.id, token_digest(keep_current)))
+        else:
+            n = int(self.db.scalar("SELECT COUNT(*) FROM sessions WHERE user_id=?", (user.id,)) or 0)
+            self.db.execute("DELETE FROM sessions WHERE user_id=?", (user.id,))
+        self.db.audit(user.username, "session.revoke_all", user.username, {"kept_current": bool(keep_current)})
+        return int(n)
+
+    def list_sessions(self, user: User, current: str | None = None) -> list[dict[str, Any]]:
+        now = time.time()
+        rows = self.db.query("SELECT token_hash, created_at, expires_at, last_used, client FROM sessions WHERE user_id=? AND expires_at > ? ORDER BY last_used DESC",
+                             (user.id, now))
+        cur = token_digest(current) if current else ""
+        return [{"id": r["token_hash"][:12], "created_at": r["created_at"], "expires_at": r["expires_at"], "last_used": r["last_used"],
+                 "client": r["client"] or "unknown", "current": r["token_hash"] == cur} for r in rows]
+
+    def revoke_session(self, user: User, session_id: str) -> int:
+        """Revoke one session by its short id (the first 12 characters of the session's token digest)."""
+        rows = self.db.query("SELECT token_hash FROM sessions WHERE user_id=?", (user.id,))
+        match = [r["token_hash"] for r in rows if r["token_hash"].startswith(session_id)]
+        if not match:
+            raise AuthError(404, "not_found", "no such session for this user")
+        for h in match:
+            self.db.execute("DELETE FROM sessions WHERE token_hash=?", (h,))
+        self.db.audit(user.username, "session.revoke", user.username, {"session": session_id})
+        return len(match)
+
+    def sign_out_user(self, uid: int, actor: str) -> int:
+        """Administrator action: end every session of another user."""
+        r = self.db.one("SELECT username FROM users WHERE id=?", (uid,))
+        if not r:
+            raise AuthError(404, "not_found", "user not found")
+        n = int(self.db.scalar("SELECT COUNT(*) FROM sessions WHERE user_id=?", (uid,)) or 0)
+        self.db.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+        self.db.audit(actor, "session.admin_revoke", r["username"], {"sessions": n})
+        return n
+
+    # ---------------------------------------------------------------- lockout (persistent)
+    LOCK_AFTER = 5
+    LOCK_SECONDS = 900
+
+    def _lock_remaining(self, row: Any) -> int:
+        if not row or not row["locked_until"]:
+            return 0
+        return max(0, int(row["locked_until"] - time.time()))
+
+    def _note_failure(self, row: Any) -> None:
+        """Count a failed sign-in on the account and lock it after repeated failures, surviving a restart."""
+        if not row:
+            return
+        n = int(row["failed_logins"] or 0) + 1
+        locked = time.time() + self.LOCK_SECONDS if n >= self.LOCK_AFTER else None
+        self.db.execute("UPDATE users SET failed_logins=?, locked_until=?, last_failure=? WHERE id=?", (n, locked, time.time(), row["id"]))
+        if locked:
+            self.db.audit("system", "account.locked", row["username"], {"failures": n, "seconds": self.LOCK_SECONDS})
+
+    def unlock(self, uid: int, actor: str) -> dict[str, Any]:
+        r = self.db.one("SELECT username, failed_logins, locked_until FROM users WHERE id=?", (uid,))
+        if not r:
+            raise AuthError(404, "not_found", "user not found")
+        self.db.execute("UPDATE users SET failed_logins=0, locked_until=NULL WHERE id=?", (uid,))
+        # clearing the stored lock is not enough: the in-process throttle also has to forget the failures,
+        # otherwise the user is still refused for the rest of the throttle window after an admin unlocks them
+        self.throttle.success(f"u:{r['username'].lower()}")
+        self.db.audit(actor, "account.unlock", r["username"], {"was_locked": bool(r["locked_until"]), "failures": r["failed_logins"]})
+        return {"user_id": uid, "username": r["username"], "unlocked": True}
+
     def purge_expired(self) -> None:
         self.db.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
 
@@ -203,7 +287,8 @@ class AuthService:
         self.db.audit("user", "user.create", username, {"role": role})
         return self.public(self.db.one("SELECT * FROM users WHERE id=?", (uid,)))
 
-    def update_user(self, uid: int, role: str | None, enabled: bool | None, password: str | None) -> dict[str, Any]:
+    def update_user(self, uid: int, role: str | None, enabled: bool | None, password: str | None,
+                    email: str | None = None) -> dict[str, Any]:
         r = self.db.one("SELECT * FROM users WHERE id=?", (uid,))
         if not r:
             raise AuthError(404, "not_found", "user not found")
@@ -222,7 +307,13 @@ class AuthService:
             self.db.execute("UPDATE users SET enabled=? WHERE id=?", (1 if enabled else 0, uid))
             if not enabled:
                 self.db.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
-        self.db.audit("user", "user.update", r["username"], {"role": role, "enabled": enabled, "password_reset": password is not None})
+        if email is not None:
+            # an SSO link compares this against the provider's verified email, so the value and its prior value are
+            # recorded: changing this field changes which SSO identity may attach to the account.
+            self.db.execute("UPDATE users SET email=? WHERE id=?", (email.strip()[:200], uid))
+        self.db.audit("user", "user.update", r["username"], {"role": role, "enabled": enabled, "password_reset": password is not None,
+                                                             "email": email.strip()[:200] if email is not None else None},
+                      before={"role": r["role"], "enabled": bool(r["enabled"]), "email": r["email"]})
         return self.public(self.db.one("SELECT * FROM users WHERE id=?", (uid,)))
 
     def delete_user(self, uid: int) -> None:

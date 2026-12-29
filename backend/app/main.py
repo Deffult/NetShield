@@ -1,7 +1,10 @@
 """NetShield application factory (Starlette ASGI app)."""
 from __future__ import annotations
 
+import hashlib
 import logging
+import time
+import threading
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,8 +20,10 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .api.v1 import common
-from .api.v1.endpoints import auth_users, export, external_alerts, incidents_reports, notifications, iocs, projects_captures, system, traffic_detection  # noqa: F401  (register routes)
+from .api.v1.endpoints import setup, api_tokens, auth_users, bulk, dryrun, escalation, finding_marks, oidc, profiles, sla, suppressions, webhooks, export, interop, external_alerts, incidents_reports, notifications, iocs, cases, projects_captures, soc, studio, system, traffic_detection, integrations, regression, evidence, evaluation, membership, security, project_io, observability, audit, search, investigations, incident_merge, netflow, hunts, sensor_health, timeline, directory, saml, syslog  # noqa: F401  (register routes)
 from .core.config import Settings, get_settings
+from .core.ratelimit import SqliteRateLimiter
+from .core.observability import METRICS, REQUEST_ID, install_logging, new_request_id
 from .services.container import Services
 
 log = logging.getLogger("netshield")
@@ -50,6 +55,113 @@ class SecurityHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, wrapped)
+
+
+class RateLimitMiddleware:
+    """A per-caller request budget for every API route.
+
+    Two buckets per caller: reads (GET/HEAD) and writes (everything else), counted in a sliding minute. The caller is
+    identified by the bearer token when there is one, otherwise by the client address, so one busy integration cannot
+    exhaust the budget of the humans using the UI. Authentication has its own, stricter limiter inside the auth
+    service (per account and per address), which is where a password-guessing attempt is stopped.
+
+    Limits come from NETSHIELD_RATE_LIMIT_READ / NETSHIELD_RATE_LIMIT_WRITE (requests per minute; 0 disables a
+    bucket). Exceeding a bucket answers 429 with Retry-After and the standard error body.
+    """
+
+    def __init__(self, app: ASGIApp, read_limit: int = 600, write_limit: int = 120, window: float = 60.0,
+                 store: Any = None):
+        self.app, self.read_limit, self.write_limit, self.window = app, read_limit, write_limit, window
+        self._hits: dict[tuple[str, str], list[float]] = {}
+        self._lock = threading.Lock()
+        # a shared store when one is given, so every process enforces one budget instead of one per process
+        self.store = store
+
+    def _caller(self, scope: Scope) -> str:
+        for k, v in scope.get("headers", []):
+            if k == b"authorization":
+                return "tok:" + hashlib.sha256(v).hexdigest()[:16]
+        client = scope.get("client")
+        return "ip:" + (client[0] if client else "unknown")
+
+    def _allowed(self, key: tuple[str, str]) -> tuple[bool, int]:
+        limit = self.read_limit if key[1] == "read" else self.write_limit
+        if limit <= 0:
+            return True, 0
+        now = time.time()
+        if self.store is not None:
+            return self.store.allow(f"{key[0]}|{key[1]}", limit, now)
+        with self._lock:
+            hits = [t for t in self._hits.get(key, []) if now - t < self.window]
+            if len(hits) >= limit:
+                self._hits[key] = hits
+                return False, max(1, int(self.window - (now - hits[0])) + 1)
+            hits.append(now)
+            self._hits[key] = hits
+            if len(self._hits) > 10_000:
+                for k in [k for k, v in self._hits.items() if not v or now - v[-1] > self.window]:
+                    self._hits.pop(k, None)
+        return True, 0
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not scope.get("path", "").startswith("/api/"):
+            await self.app(scope, receive, send)
+            return
+        bucket = "read" if scope["method"] in ("GET", "HEAD", "OPTIONS") else "write"
+        ok, retry = self._allowed((self._caller(scope), bucket))
+        if not ok:
+            limit = self.read_limit if bucket == "read" else self.write_limit
+            body = common.error_body("rate_limited", f"too many requests: the {bucket} budget is {limit} per {int(self.window)} s; retry in {retry} s")
+            await JSONResponse(body, status_code=429, headers={"Retry-After": str(retry)})(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+class RequestContextMiddleware:
+    """Gives every API request an id, times it, records metrics and writes one structured log line."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        supplied = None
+        for k, v in scope.get("headers", []):
+            if k == b"x-request-id":
+                supplied = v.decode("latin-1")
+                break
+        rid = new_request_id(supplied)
+        token = REQUEST_ID.set(rid)
+        started = time.perf_counter()
+        status_holder = {"status": 500}
+
+        async def wrapped(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                status_holder["status"] = message["status"]
+                headers = list(message.get("headers", []))
+                headers.append((b"x-request-id", rid.encode()))
+                message["headers"] = headers
+            await send(message)
+
+        try:
+            await self.app(scope, receive, wrapped)
+        finally:
+            took = (time.perf_counter() - started) * 1000.0
+            path = scope.get("path", "")
+            route = _route_label(path)
+            status = status_holder["status"]
+            METRICS.inc("netshield_http_requests_total", {"method": scope.get("method", "?"), "route": route, "status": str(status)})
+            METRICS.observe("netshield_http_request_duration_seconds", took / 1000.0, {"route": route})
+            log.info("request", extra={"method": scope.get("method"), "path": path, "route": route, "status": status, "duration_ms": round(took, 1)})
+            REQUEST_ID.reset(token)
+
+
+def _route_label(path: str) -> str:
+    """Collapse ids so metrics do not explode: /api/v1/findings/123 -> /api/v1/findings/{id}."""
+    parts = [p for p in path.split("/") if p]
+    return "/" + "/".join("{id}" if p.isdigit() else p for p in parts[:5])
 
 
 class BodyLimitMiddleware:
@@ -107,11 +219,12 @@ async def unhandled_handler(request: Request, exc: Exception) -> Response:
 
 def create_app(settings: Settings | None = None) -> Starlette:
     settings = settings or get_settings()
-    if not settings.auth_enabled and settings.host not in ("127.0.0.1", "::1", "localhost") and not settings.allow_insecure_bind:
-        raise RuntimeError(f"refusing to start: authentication is off (NETSHIELD_AUTH=off) but the server would listen on {settings.host!r}. Bind to 127.0.0.1, turn authentication on, or set NETSHIELD_ALLOW_INSECURE_BIND=on if you accept the risk.")
-    problem = settings.tls_problem()
-    if problem:
-        raise RuntimeError(f"refusing to start: {problem}")
+    problems = settings.problems()
+    if problems:
+        # every problem at once, so an operator fixes the configuration in one pass instead of one restart per typo
+        raise RuntimeError("refusing to start:\n  - " + "\n  - ".join(problems))
+    for warning in settings.warnings():
+        log.warning("configuration: %s", warning)
     svc = Services(settings)
 
     @asynccontextmanager
@@ -126,9 +239,12 @@ def create_app(settings: Settings | None = None) -> Starlette:
     app = Starlette(
         routes=routes, lifespan=lifespan,
         middleware=[
+            Middleware(RequestContextMiddleware),
             Middleware(SecurityHeadersMiddleware, hsts=settings.tls_enabled),
             Middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "Authorization", "X-NetShield-CSRF"], allow_credentials=False),
             Middleware(BodyLimitMiddleware, upload_limit=settings.max_upload_bytes),
+            Middleware(RateLimitMiddleware, read_limit=settings.rate_limit_read, write_limit=settings.rate_limit_write,
+                       store=SqliteRateLimiter(settings.db_path)),
         ],
         exception_handlers={common.ApiError: api_error_handler, 404: http_exception_handler, 405: http_exception_handler, Exception: unhandled_handler},
     )
@@ -137,7 +253,7 @@ def create_app(settings: Settings | None = None) -> Starlette:
 
 
 def app_factory() -> Starlette:  # uvicorn --factory app.main:app_factory
-    logging.basicConfig(level=os.environ.get("NETSHIELD_LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    install_logging(os.environ.get("NETSHIELD_LOG_FORMAT", "json"), os.environ.get("NETSHIELD_LOG_LEVEL", "INFO"))
     return create_app()
 
 

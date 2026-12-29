@@ -48,6 +48,19 @@ class Rule(ABC):
     severity: str = "medium"
     default_params: dict[str, Any] = {}
     limitations: str = ""
+    # Rule dependencies (see engine.apply_dependencies). Both are scoped to the finding's entity: a dependency is about
+    # the same host, not about the capture as a whole. Declaring one requires a reason, which the API and the docs show.
+    requires: tuple[str, ...] = ()   # findings only stand when one of these rules also produced a finding for the entity
+    excludes: tuple[str, ...] = ()   # findings are explained away when one of these rules produced a finding for it
+    dependency_note: str = ""        # why the edges above exist, in one sentence a reviewer can check
+    # What this rule reads from the context (see context.CAPABILITIES). A source that does not carry it - a log-only
+    # import has flows and no packets, no payload, no DNS events - skips the rule and records why, instead of evaluating
+    # it on empty data and producing a finding that looks complete.
+    needs: tuple[str, ...] = ()
+    # The softer half: the rule still runs, but says on every finding what it could not check because the source does not
+    # carry a capability (capability -> one sentence, in the finding's evidence under ``not_checked``). ioc_match is the
+    # model: IP indicators still match from flows, but domain and SNI indicators cannot be checked without DNS and TLS.
+    partial_without: dict[str, str] = {}
 
     @abstractmethod
     def evaluate(self, ctx: AnalysisContext, params: dict[str, Any]) -> list[Finding]:

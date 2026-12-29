@@ -1,0 +1,25 @@
+{
+  "note": "The scanner's own test. must_catch: every file must produce every rule named here. must_not_flag: no file may produce any finding. Both directions are asserted, because a scanner with only positive tests gets muted and one that flags hashes gets ignored.",
+  "must_catch": {
+    "aws.env": ["aws_access_key_id"],
+    "aws_secret.ini": ["aws_secret_access_key"],
+    "key.pem": ["private_key"],
+    "github.yml": ["github_token"],
+    "slack.yaml": ["slack_token"],
+    "google.json": ["google_api_key"],
+    "token.txt": ["jwt"],
+    "database.ini": ["basic_auth_url"],
+    "settings.py": ["credential_assignment"],
+    "config.yaml": ["credential_assignment"]
+  },
+  "must_not_flag": [
+    "hashes.md",
+    "placeholders.env",
+    "sealed.txt",
+    "urls.md",
+    "js_object.js",
+    "long_words.txt",
+    "test_fixture.py",
+    "docs_snippet.md"
+  ]
+}

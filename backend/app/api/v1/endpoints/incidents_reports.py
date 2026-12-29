@@ -14,6 +14,7 @@ from ....detection.mitre import merge
 from ....investigation.evidence import incident_evidence
 from ....reporting.html_report import render_html
 from ....reporting.json_report import build_report
+from ....services import membership
 from ..common import ApiError, Query, not_found, paged, path_id, qstr, route, services
 
 STATUSES = {"new", "investigating", "resolved", "closed"}
@@ -32,6 +33,9 @@ def list_incidents(request: Request) -> dict[str, Any]:
     q = Query(request, {"time": "first_seen", "risk": "risk_score", "confidence": "confidence_score", "severity": "risk_score", "status": "status", "updated": "updated_at"}, "risk")
     q.eq("capture_id", "capture_id", cast=int)
     q.eq("project_id", "project_id", cast=int)
+    scope, scope_params = membership.scope_clause(db, request.state.user)
+    if scope:
+        q.add(scope, *scope_params)
     q.eq("status", "status", STATUSES)
     q.eq("severity", "severity", {"info", "low", "medium", "high", "critical"})
     q.eq("category", "category")
@@ -59,6 +63,9 @@ def get_incident(request: Request) -> dict[str, Any]:
     if r is None:
         raise not_found("incident")
     d = _incident(r)
+    from ....services import sla as sla_svc
+
+    d["sla"] = sla_svc.state(db, iid)  # derived from the stored deadline at the moment of the request
     d["evidence"] = incident_evidence(db, iid)
     d["mitre"] = merge([f["mitre"] for f in d["evidence"]["findings"]])
     d["notes"] = [dict(n) for n in db.query("SELECT * FROM investigation_notes WHERE incident_id=? ORDER BY id", (iid,))]
@@ -130,6 +137,7 @@ class ReportIn(BaseModel):
     capture_id: int | None = None
     incident_id: int | None = None
     format: str = Field(default="html", pattern="^(json|html)$")
+    redact: bool = True  # identifying values are replaced unless the caller explicitly opts out
 
 
 def _report(r: Any) -> dict[str, Any]:
@@ -151,6 +159,11 @@ def create_report(request: Request, body: ReportIn) -> dict[str, Any]:
         raise not_found(str(exc).replace(" not found", "")) from None
     import json
 
+    from ....services.project_io import redact_obj
+
+    pseudonyms: dict[str, int] = {}
+    if body.redact:
+        rep, pseudonyms = redact_obj(rep)
     content = json.dumps(rep, indent=2, default=str) if body.format == "json" else render_html(rep)
     svc.settings.report_dir.mkdir(parents=True, exist_ok=True)
     path = svc.settings.report_dir / f"{uuid.uuid4().hex}.{body.format}"
@@ -161,7 +174,9 @@ def create_report(request: Request, body: ReportIn) -> dict[str, Any]:
         "INSERT INTO reports(project_id,capture_id,incident_id,format,file_path,size,created_at) VALUES (?,?,?,?,?,?,?)",
         (cap["project_id"], cap["id"], body.incident_id, body.format, str(path), len(content.encode()), time.time()),
     )
-    db.audit("user", "report.create", f"report:{rid}", body.model_dump())
+    db.audit("user", "report.create", f"report:{rid}", {**body.model_dump(), "pseudonyms": pseudonyms})
+    if not body.redact:
+        db.audit("user", "report.create.redaction_disabled", f"report:{rid}", {"reason": "redact=false on the report request"})
     return _report(db.one("SELECT * FROM reports WHERE id=?", (rid,)))
 
 

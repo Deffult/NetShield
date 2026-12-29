@@ -3,14 +3,16 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import BaseModel, Field
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
 from ....database.db import loads
 from ....detection.engine import ALL_RULES, RULES_BY_ID
 from ....detection.mitre import merge, techniques_for
+from ....services import opensearch as os_svc
 from ....services.siem_export import MAX_EVENTS, to_cef, to_jsonl
-from ..common import qfloat, qint, qstr, route, services
+from ..common import ApiError, qfloat, qint, qstr, route, services
 
 
 def _f(row: Any) -> dict[str, Any]:
@@ -27,6 +29,73 @@ def _i(row: Any) -> dict[str, Any]:
     d["src_ips"] = loads(d["src_ips"], [])
     d["dst_ips"] = loads(d["dst_ips"], [])
     return d
+
+
+class OpenSearchBody(BaseModel):
+    project_id: int | None = None
+    capture_id: int | None = None
+    min_risk: float | None = None
+    dry_run: bool = True  # nothing leaves the host unless this is explicitly false
+    url: str | None = Field(default=None, max_length=500)
+    auth: dict[str, str] | None = None  # passed per request and never stored: {username, password} or {bearer}
+    index: str | None = Field(default=None, max_length=100)
+
+
+@route("POST", "/export/opensearch", "Export findings and incidents to an OpenSearch/Elasticsearch index, with stable document ids and per-item results", "Export", OpenSearchBody, 200, role="analyst")
+def export_opensearch(request: Request, body: OpenSearchBody) -> dict[str, Any]:
+    """Dry run by default: the mapping and the exact bulk payload, without a network call.
+
+    A document's id is derived from what it is (``finding:<id>``, ``incident:<id>``) and written with the bulk ``index``
+    action, so re-running an export over the same range rewrites the same documents instead of duplicating them - a run
+    that died halfway is fixed by running it again. A partial export is reported as a failure: written and failed are
+    counted separately and the response says ``ok: false``.
+    """
+    svc = services(request)
+    db = svc.db
+    conds: list[str] = []
+    params: list[Any] = []
+    if body.capture_id:
+        conds.append("capture_id = ?")
+        params.append(body.capture_id)
+    if body.project_id:
+        conds.append("project_id = ?")
+        params.append(body.project_id)
+    if body.min_risk is not None:
+        conds.append("risk_score >= ?")
+        params.append(body.min_risk)
+    where = ("WHERE " + " AND ".join(conds)) if conds else ""
+    findings = [_f(r) for r in db.query(f"SELECT * FROM findings {where} ORDER BY first_seen, id LIMIT ?", [*params, MAX_EVENTS])]
+    incidents = [_i(r) for r in db.query(f"SELECT * FROM incidents {where} ORDER BY first_seen, id LIMIT ?", [*params, MAX_EVENTS])]
+    docs = os_svc.documents(findings, incidents, svc.version())
+    payload = os_svc.bulk_body(docs, body.index or os_svc.INDEX)
+    out: dict[str, Any] = {"dry_run": body.dry_run, "index": body.index or os_svc.INDEX, "documents": len(docs),
+                           "ids_are_stable": True,
+                           "note": ("Document ids are finding:<id> and incident:<id> and the bulk action is 'index', so a "
+                                    "repeated export rewrites the same documents instead of duplicating them."),
+                           "mapping": os_svc.mapping(), "bulk_preview": payload[:4000]}
+    if body.dry_run:
+        db.audit("user", "export.opensearch.preview", "", {"documents": len(docs), "capture_id": body.capture_id,
+                                                          "project_id": body.project_id, "min_risk": body.min_risk})
+        return out
+    if not body.url:
+        raise ApiError(422, "validation_error", "url is required when dry_run is false")
+    if not docs:
+        raise ApiError(409, "nothing_to_export", "no findings or incidents match that filter")
+    try:
+        result = os_svc.push(body.url, payload, auth=body.auth, index=body.index or os_svc.INDEX)
+    except os_svc.ExportError as exc:
+        raise ApiError(422, "invalid_target", exc.message) from None
+    out.pop("mapping", None)
+    out.pop("bulk_preview", None)
+    out.update(result)
+    db.audit("user", "export.opensearch", "", {"documents": len(docs), "written": result["written"],
+                                               "failed": result["failed"], "ok": result["ok"], "url": body.url})
+    if not result["ok"]:
+        # a partial export is a failure, not a warning: the operator must know what landed and what did not
+        raise ApiError(502, "export_failed" if result["written"] == 0 else "export_partial",
+                       f"exported {result['written']} of {result['sent']} document(s); "
+                       f"{result['failed']} failed. {result.get('error') or ''}".strip())
+    return out
 
 
 @route("GET", "/export/events", "Download findings and/or incidents as CEF or JSON lines for a SIEM (filters: capture_id, project_id, min_risk, kind, format)", "Export")

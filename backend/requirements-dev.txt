@@ -1,5 +1,5 @@
--r requirements.txt
+# Development and CI dependencies, pinned like the runtime ones.
 pytest==9.1.1
-mypy==2.3.1
-# Optional: browser end-to-end tests (tests/test_frontend_e2e.py) are skipped if playwright/chromium is unavailable.
-playwright==1.63.0
+pytest-asyncio==1.2.0
+playwright==1.56.0
+ruff==0.14.3

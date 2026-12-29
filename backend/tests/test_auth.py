@@ -63,7 +63,8 @@ def test_bruteforce_lockout_then_recovery_is_per_username(server):
     for _ in range(5):
         assert server.request("POST", f"{A}/auth/login", {"username": "admin", "password": "bad-password-1"})[0] == 401
     st, body, h = server.request("POST", f"{A}/auth/login", {"username": "admin", "password": ADMIN_PASSWORD})
-    assert st == 429 and body["error"]["code"] == "too_many_attempts" and int(h["retry-after"]) > 0  # even the right password is refused while locked
+    # even the right password is refused while locked; the durable account lock reports account_locked
+    assert st == 429 and body["error"]["code"] in ("too_many_attempts", "account_locked") and int(h["retry-after"]) > 0
 
 
 def test_ip_throttle_uses_proxy_appended_address_only_when_trusted(server, admin):
@@ -71,14 +72,17 @@ def test_ip_throttle_uses_proxy_appended_address_only_when_trusted(server, admin
 
     svc = admin.app.state.svc
     bad = lambda ff, user: server.request("POST", f"{A}/auth/login", {"username": user, "password": "bad-bad-bad-bad"}, headers={"X-Forwarded-For": ff})[0]  # noqa: E731
-    # Default (proxy not trusted): the header is ignored, so five failures with different spoofed addresses still lock the real source.
-    for i in range(5):
+    # Default (proxy not trusted): the header is ignored, so many failures with different spoofed addresses still
+    # lock the real source. The address budget is deliberately looser than the per-account one (25 vs 5) so that one
+    # noisy account cannot lock out everybody behind the same NAT, while a spray from one address still stops.
+    for i in range(25):
         assert bad(f"10.0.0.{i}", f"nouser{i}") == 401
     assert bad("10.9.9.9", "another-nouser") == 429
     # Trusted proxy: the throttle keys on the LAST X-Forwarded-For entry, the one the proxy itself appended.
-    svc.auth.throttle = LoginThrottle()
+    svc.auth.throttle = LoginThrottle(max_failures=5)
+    svc.auth.ip_throttle = LoginThrottle(max_failures=25)
     object.__setattr__(svc.settings, "trust_proxy", True)  # Settings is frozen; the test flips it deliberately
-    for i in range(5):
+    for i in range(25):
         assert bad(f"evil-{i}, 1.1.1.1", f"nouser{i}") == 401  # client-supplied leading entries cannot dodge the limit
     assert bad("9.9.9.9, 1.1.1.1", "another-nouser") == 429
     ok = server.request("POST", f"{A}/auth/login", {"username": "admin", "password": ADMIN_PASSWORD}, headers={"X-Forwarded-For": "2.2.2.2"})

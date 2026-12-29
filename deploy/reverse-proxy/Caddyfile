@@ -1,0 +1,49 @@
+# NetShield reverse proxy (Caddy): TLS termination in front of the bundled frontend.
+#
+# NOT RUN in this repository's build environment: there is no Caddy binary there. On a host with Caddy:
+#     caddy validate --config deploy/reverse-proxy/Caddyfile
+#
+# The frontend container listens on 8080 (see frontend/nginx.conf) and proxies /api to the backend; this file only
+# terminates TLS and forwards. Set NETSHIELD_COOKIE_SECURE=on and NETSHIELD_TRUST_PROXY=on on the backend.
+#
+# X-Forwarded-For: Caddy's reverse_proxy appends the client address to X-Forwarded-For and sets X-Forwarded-Proto by
+# itself, and it does not trust an incoming X-Forwarded-For unless the peer is in trusted_proxies. That is exactly the
+# behaviour the application needs (it reads the last entry), so neither header is set by hand here - setting them by
+# hand is how a client-supplied value gets promoted.
+
+{
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+
+netshield.example.internal {
+	tls /etc/netshield/tls/fullchain.pem /etc/netshield/tls/privkey.pem
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# at least the application's upload limit (NETSHIELD_MAX_UPLOAD_MB, 100 MB by default)
+	request_body {
+		max_size 110MB
+	}
+
+	reverse_proxy 127.0.0.1:8080 {
+		# captures are uploaded and an analysis response can take minutes
+		transport http {
+			read_timeout 300s
+			write_timeout 300s
+		}
+	}
+
+	log {
+		output stderr
+		format json
+	}
+}

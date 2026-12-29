@@ -1,5 +1,5 @@
 import { get, post, del, upload } from "../api.js";
-import { h, clear, loading, errorBox, emptyState, toast, confirmDialog, fmtNum, fmtBytes, fmtTs, statusBadge, field, select, kv, drawer, pager, mono } from "../ui.js";
+import { h, clear, loading, errorBox, emptyState, toast, confirmDialog, fmtNum, fmtBytes, fmtTs, statusBadge, field, select, kv, drawer, pager, mono, errText } from "../ui.js";
 import { setScope } from "../main.js";
 import { can, readOnlyNote } from "../auth.js";
 
@@ -112,7 +112,17 @@ export async function render(ctx) {
           h("button", { class: "btn btn-sm", onclick: () => details(c.id) }, "Details"),
           c.status === "analyzed" ? h("button", { class: "btn btn-sm", onclick: () => { setScope(c.id); location.hash = "#/incidents"; } }, "Incidents") : null,
           running && can("analyst") ? h("button", { class: "btn btn-sm btn-danger", onclick: async () => { try { await post(`/analysis/${j.id}/cancel`); toast("Cancellation requested"); } catch (e) { toast(e.message, "error"); } await loadList(); } }, "Cancel")
-            : c.status !== "capturing" && !running && can("analyst") ? h("button", { class: "btn btn-sm", onclick: async () => { try { await post(`/analysis/${c.id}/start`); toast("Re-analysis started"); } catch (e) { toast(e.message, "error"); } await loadList(); } }, c.status === "uploaded" || c.status === "captured" ? "Analyze" : "Re-analyze") : null,
+            : running && can("analyst") ? h("button", { class: "btn btn-sm btn-danger", onclick: async () => {
+              if (!(await confirmDialog("Cancel analysis", `Stop analysing ${c.name}? Packets already parsed stay stored; the rest are not analysed.`, "Cancel analysis", true))) return;
+              try {
+                const out = await post(`/analysis/${c.job.id}/cancel`);
+                // the endpoint waits for the worker and reports what happened, so say what it said
+                if (out.stopped) toast(`Analysis stopped (${out.status})`);
+                else toast(`Cancellation requested, still running: ${out.note}`, "error");
+              } catch (e) { toast(errText(e), "error"); }
+              await loadList();
+            } }, "Cancel") : null,
+            c.status !== "capturing" && !running && can("analyst") ? h("button", { class: "btn btn-sm", onclick: async () => { try { await post(`/analysis/${c.id}/start`); toast("Re-analysis started"); } catch (e) { toast(errText(e), "error"); } await loadList(); } }, c.status === "uploaded" || c.status === "captured" ? "Analyze" : "Re-analyze") : null,
           c.status !== "capturing" && !running && can("admin") ? h("button", { class: "btn btn-sm btn-danger", onclick: async () => { if (await confirmDialog("Delete capture?", `Capture #${c.id} (${c.name}), its stored file, flows, findings and incidents will be permanently deleted.`, "Delete", true)) { try { await del(`/captures/${c.id}`); toast("Capture deleted", "success"); changed(); } catch (e) { toast(e.message, "error"); } await loadList(); } } }, "Delete") : null)));
     });
     listBox.append(h("div", { class: "table-wrap" }, h("table", { class: "table" }, h("thead", {}, h("tr", {}, ["ID", "Name", "Source", "Status", "Packets", "Malformed", "Flows", "Incidents", "Created (UTC)", "Actions"].map((x) => h("th", { scope: "col" }, x)))), h("tbody", {}, rows))), pager(d, (p) => { page = p; loadList(); }));

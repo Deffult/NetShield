@@ -1,5 +1,5 @@
 import { get, post, patch, del } from "../api.js";
-import { h, clear, loading, errorBox, emptyState, toast, confirmDialog, fmtNum, fmtTs, fmtScore, sevBadge, statusBadge, dataTable, pager, field, select, tabs, drawer, kv, mono, scoreMeter, SEVERITIES } from "../ui.js";
+import { h, clear, loading, errorBox, emptyState, toast, confirmDialog, copyLink, fmtNum, fmtTs, fmtScore, sevBadge, statusBadge, dataTable, pager, field, select, tabs, drawer, kv, mono, scoreMeter, SEVERITIES } from "../ui.js";
 import { replaceParams } from "../main.js";
 import { can, readOnlyNote } from "../auth.js";
 
@@ -20,7 +20,8 @@ export async function findingDrawer(id) {
   dr.body.append(loading());
   try {
     const f = await get(`/findings/${id}`);
-    clear(dr.body).append(h("div", { class: "row" }, sevBadge(f.severity), h("strong", {}, f.rule_id), h("span", {}, f.title)), h("p", {}, f.summary),
+    clear(dr.body).append(copyLink(`#/detection/${id}`, "Copy link to this finding"),
+      h("div", { class: "row" }, sevBadge(f.severity), h("strong", {}, f.rule_id), h("span", {}, f.title)), h("p", {}, f.summary),
       h("div", { class: "grid" }, scoreMeter("Risk (heuristic)", f.risk_score, "risk"), scoreMeter("Confidence (heuristic)", f.confidence_score, "conf")),
       kv([["Source", mono(f.src_ip)], ["Destinations", f.dst_ips.length ? mono(f.dst_ips.slice(0, 15).join(", ") + (f.dst_ips.length > 15 ? ` … +${f.dst_ips.length - 15}` : "")) : "–"], ["Window (UTC)", `${fmtTs(f.first_seen)} → ${fmtTs(f.last_seen)}`], ["Incident", f.incident_id ? h("a", { href: `#/incidents/${f.incident_id}` }, `#${f.incident_id}`) : "none"]]),
       h("section", {}, h("h3", {}, "Indicators"), indicatorList(f.evidence.indicators)),
@@ -34,6 +35,9 @@ export async function findingDrawer(id) {
 
 export async function render(ctx) {
   const { root, scope, params } = ctx;
+  // a link to one finding opens that finding, not the list (#/detection/123)
+  const linked = Number(ctx.rest[0]);
+  if (linked) findingDrawer(linked);
   let tab = params.tab || "findings";
   root.append(h("div", { class: "page-head" }, h("div", {}, h("h1", {}, "Threat Detection"), h("p", {}, "Findings are indicators, not verdicts. Each one lists the evidence and how its scores were computed."))));
   const tabBar = h("div", {}), body = h("div", {});

@@ -14,6 +14,8 @@ VRRP_PREFIXES = ("00:00:5e:00:01", "00:00:5e:00:02")  # VRRP virtual MACs move l
 
 class ArpSpoof(Rule):
     id = "NS-R005"
+    needs = ("arp",)  # ARP ownership comes from ARP events; a log-only source has none
+
     name = "ARP spoofing indicators"
     description = "An IP address is announced with a MAC address other than the one that evidence shows really owns it, optionally repeated, unsolicited, or aimed at several hosts."
     category = "Man-in-the-middle indicators"

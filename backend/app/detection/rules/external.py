@@ -1,4 +1,5 @@
-"""NS-X001 / NS-X002: alerts imported from Suricata and Zeek, turned into findings so they are scored and correlated with NetShield's own."""
+"""NS-X001 / NS-X002 / NS-X003: alerts imported from Suricata, Zeek and syslog, turned into findings so they are
+scored and correlated with NetShield's own."""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -38,7 +39,8 @@ class _External(Rule):
             if len(alerts) < p["min_alerts"]:
                 continue
             ts = sorted(float(a["ts"]) for a in alerts)  # type: ignore[arg-type]
-            dsts = sorted({str(a["dst_ip"]) if str(a["src_ip"]) == entity else str(a["src_ip"]) for a in alerts})
+            # a syslog event has no destination: an empty address is dropped rather than carried as a peer
+            dsts = sorted({str(a["dst_ip"]) if str(a["src_ip"]) == entity else str(a["src_ip"]) for a in alerts} - {""})
             sev = min(int(a["severity"]) for a in alerts)
             techniques = sorted({t for a in alerts for t in a.get("mitre", [])})
             flow_idx: list[int] = []
@@ -51,7 +53,7 @@ class _External(Rule):
                 if len(flow_idx) >= 20:
                     break
             n = len(alerts)
-            label = "Suricata" if self.source == "suricata" else "Zeek"
+            label = {"suricata": "Suricata", "zeek": "Zeek", "syslog": "Syslog"}.get(self.source, self.source)
             fnd = Finding(
                 rule_id=self.id, title=f"{label} alert: {sig[:120]}", entity=entity, src_ip=entity, dst_ips=dsts[:50], first_seen=ts[0], last_seen=ts[-1],
                 summary=(f"{label} reported {n} alert(s) for '{sig[:120]}'" + (f" (sid {sid})" if sid else "") + f" involving {entity}. "
@@ -92,3 +94,16 @@ class ZeekNotices(_External):
     severity = "medium"
     limitations = ("Only notice.log and intel.log are read; Zeek's conn, dns and other logs are not analysed here. Zeek notices vary widely in meaning "
                    "(a scan notice and a certificate-expiry notice score alike), so tune with the ignore list.")
+
+
+class SyslogEvents(_External):
+    id = "NS-X003"
+    name = "Syslog events (imported)"
+    source = "syslog"
+    description = ("Messages received by the syslog listener and imported for this capture, grouped per sending host and "
+                   "message. The sending address is the only part NetShield knows for itself.")
+    severity = "low"
+    limitations = ("A syslog message is whatever the sender wrote. The source address is the one fact NetShield has, the "
+                   "destination is unknown because a syslog line carries none, the application and facility come from the "
+                   "header and are not verified, and the severity is the sender's own claim mapped to a coarse scale "
+                   "(0-3 highest, 4 middle, 5-7 lowest). Nothing here says the message is true, only that it arrived.")

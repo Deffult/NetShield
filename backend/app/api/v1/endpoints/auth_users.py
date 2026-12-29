@@ -42,6 +42,7 @@ class UserPatch(BaseModel):
     role: str | None = None
     enabled: bool | None = None
     password: str | None = Field(default=None, max_length=200)
+    email: str | None = Field(default=None, max_length=200)
 
 
 def _check_role(role: str | None) -> None:
@@ -132,7 +133,8 @@ def create_user(request: Request, body: UserCreate) -> dict[str, Any]:
 def patch_user(request: Request, body: UserPatch) -> dict[str, Any]:
     _check_role(body.role)
     try:
-        return services(request).auth.update_user(int(request.path_params["id"]), body.role, body.enabled, body.password)
+        return services(request).auth.update_user(int(request.path_params["id"]), body.role, body.enabled, body.password,
+                                                  body.email)
     except AuthError as e:
         raise ApiError(e.status, e.code, e.message) from None
 
@@ -187,3 +189,49 @@ def reset_user_mfa(request: Request) -> dict[str, Any]:
     except AuthError as e:
         raise ApiError(e.status, e.code, e.message) from None
     return {"reset": True}
+
+
+class LogoutAllBody(BaseModel):
+    keep_current: bool = True
+
+
+@route("POST", "/auth/logout-all", "Sign out everywhere: revoke every session of this account (optionally keeping this one)", "Auth", LogoutAllBody, role="viewer")
+def logout_all(request: Request, body: LogoutAllBody) -> Any:
+    svc = services(request)
+    n = svc.auth.logout_all(request.state.user, request.state.token if body.keep_current else None)
+    r = JSONResponse({"revoked": n, "kept_current": body.keep_current})
+    if not body.keep_current:
+        r.delete_cookie(SESSION_COOKIE, path="/")
+    return r
+
+
+@route("GET", "/auth/sessions", "Active sessions of this account: address, creation, last use, and which one is current", "Auth", role="viewer")
+def list_sessions(request: Request) -> dict[str, Any]:
+    items = services(request).auth.list_sessions(request.state.user, request.state.token)
+    return {"items": items, "total": len(items)}
+
+
+@route("DELETE", "/auth/sessions/{session_id}", "Revoke one of this account's sessions by its short id", "Auth", role="viewer")
+def revoke_session(request: Request) -> dict[str, Any]:
+    try:
+        n = services(request).auth.revoke_session(request.state.user, request.path_params["session_id"])
+    except AuthError as e:
+        raise ApiError(e.status, e.code, e.message) from None
+    return {"revoked": n}
+
+
+@route("POST", "/users/{id:int}/sign-out", "End every session of another user (admin)", "Users", role="admin")
+def admin_sign_out(request: Request) -> dict[str, Any]:
+    try:
+        n = services(request).auth.sign_out_user(int(request.path_params["id"]), request.state.user.username)
+    except AuthError as e:
+        raise ApiError(e.status, e.code, e.message) from None
+    return {"revoked": n}
+
+
+@route("POST", "/users/{id:int}/unlock", "Clear a lockout caused by repeated failed sign-ins (admin)", "Users", role="admin")
+def unlock_user(request: Request) -> dict[str, Any]:
+    try:
+        return services(request).auth.unlock(int(request.path_params["id"]), request.state.user.username)
+    except AuthError as e:
+        raise ApiError(e.status, e.code, e.message) from None

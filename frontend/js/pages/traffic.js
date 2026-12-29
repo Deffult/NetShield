@@ -1,12 +1,29 @@
 import { get } from "../api.js";
 import { h, clear, loading, errorBox, emptyState, fmtNum, fmtBytes, fmtTs, fmtDur, dataTable, pager, field, select, tabs, drawer, kv, mono, debounce, sevBadge } from "../ui.js";
+
+// A pivot filters this page by one field of a flow. The parameter names are the ones the API accepts (GET
+// /flows/pivotable is the source of truth and the backend test walks that list), so a link cannot filter on something
+// that does not exist. Fields this build has no data for - ASN, JA3/JA4, country - are deliberately absent.
+const PIVOT = {
+  src_ip: "src_ip", dst_ip: "dst_ip", src_port: "src_port", dst_port: "dst_port",
+  proto: "proto", app_proto: "app_proto", state: "state", capture_id: "capture_id",
+};
+
+function pivotLink(field, value, text) {
+  if (value === null || value === undefined || value === "" || !(field in PIVOT)) return text ? h("span", {}, text) : null;
+  const href = `#/traffic?${PIVOT[field]}=${encodeURIComponent(value)}`;
+  return h("a", { href, class: "pivot", title: `Pivot: every flow with ${field} = ${value}`, "data-pivot": field }, text || String(value));
+}
 import { lineChart, donut } from "../charts.js";
 import { replaceParams } from "../main.js";
 
 export async function render(ctx) {
   const { root, scope, params } = ctx;
   let tab = params.tab || "flows";
-  const f = { q: params.q || "", ip: params.ip || "", proto: params.proto || "", dst_port: params.dst_port || "", state: params.state || "", app_proto: params.app_proto || "", time_from: "", time_to: "", sort: "time", order: "asc", page: 1 };
+  // every pivot parameter the page accepts is read from the URL, so a pivot link lands on a filtered view
+  const f = { q: params.q || "", ip: params.ip || "", src_ip: params.src_ip || "", dst_ip: params.dst_ip || "", src_port: params.src_port || "",
+    dst_port: params.dst_port || "", proto: params.proto || "", state: params.state || "", app_proto: params.app_proto || "", capture_id: params.capture_id || "",
+    time_from: "", time_to: "", sort: "time", order: "asc", page: 1 };
   root.append(h("div", { class: "page-head" }, h("div", {}, h("h1", {}, "Traffic Explorer"), h("p", {}, "Flows, devices and statistics extracted from the selected capture(s)."))));
   const tabBar = h("div", {}), body = h("div", {});
   root.append(tabBar, body);
@@ -18,6 +35,18 @@ export async function render(ctx) {
   async function flows() {
     clear(body);
     const results = h("div", {});
+    // A pivot is a filter like any other, so it has to be visible and removable: a filter the reader cannot see is one
+    // they cannot undo, and the URL is not where anyone looks for it.
+    const chips = () => {
+      const active = Object.keys(PIVOT).filter((k) => f[k]);
+      if (!active.length) return h("div", {});
+      return h("div", { class: "row", id: "pivot-chips", style: { margin: "6px 0 10px" } },
+        h("span", { class: "muted" }, "Pivoted on:"),
+        ...active.map((k) => h("span", { class: "badge" }, `${k} = ${f[k]} `,
+          h("button", { class: "btn btn-ghost btn-sm", "aria-label": `Remove the ${k} pivot`, onclick: () => {
+            f[k] = ""; f.page = 1; replaceParams({ [k]: "" }); show();
+          } }, "✕"))));
+    };
     const inp = (key, ph, w) => h("input", { value: f[key], placeholder: ph, style: { width: w }, "aria-label": ph, oninput: debounce((e) => { f[key] = e.target.value.trim(); f.page = 1; load(); }) });
     const sel = (key, opts, label) => select(opts, f[key], (v) => { f[key] = v; f.page = 1; load(); }, { "aria-label": label });
     body.append(h("div", { class: "filters" },
@@ -26,16 +55,16 @@ export async function render(ctx) {
       field("State", sel("state", [["", "Any"], ...["attempt", "bidirectional", "closed", "midstream", "rejected", "reset"].map((x) => [x, x])], "State")),
       field("App protocol", sel("app_proto", [["", "Any"], ...["DNS", "HTTP", "HTTPS", "SSH", "NTP", "SMB", "RDP", "SMTP", "DHCP", "MDNS", "SSDP"].map((x) => [x, x])], "Application protocol")),
       field("From (UTC)", h("input", { type: "datetime-local", step: 1, onchange: (e) => { f.time_from = toEpoch(e.target.value); f.page = 1; load(); } })),
-      field("To (UTC)", h("input", { type: "datetime-local", step: 1, onchange: (e) => { f.time_to = toEpoch(e.target.value); f.page = 1; load(); } }))), results);
+      field("To (UTC)", h("input", { type: "datetime-local", step: 1, onchange: (e) => { f.time_to = toEpoch(e.target.value); f.page = 1; load(); } }))), chips(), results);
     async function load() {
       clear(results).append(loading());
       let d;
-      try { d = await get("/flows", { capture_id: scope.captureId, q: f.q, ip: f.ip, proto: f.proto, dst_port: f.dst_port, state: f.state, app_proto: f.app_proto, time_from: f.time_from, time_to: f.time_to, sort: f.sort, order: f.order, page: f.page, page_size: 50 }); }
+      try { d = await get("/flows", { capture_id: f.capture_id || scope.captureId, q: f.q, ip: f.ip, src_ip: f.src_ip, dst_ip: f.dst_ip, src_port: f.src_port, dst_port: f.dst_port, proto: f.proto, state: f.state, app_proto: f.app_proto, time_from: f.time_from, time_to: f.time_to, sort: f.sort, order: f.order, page: f.page, page_size: 50 }); }
       catch (e) { clear(results).append(errorBox(e, load)); return; }
       clear(results);
       if (!d.items.length) { results.append(emptyState("No flows match", "Adjust the filters, or analyze a capture first.")); return; }
       results.append(dataTable({ caption: "Flows", sort: { key: f.sort, order: f.order }, onSort: (k, o) => { f.sort = k; f.order = o; load(); }, onRow: (r) => flowDrawer(r.id),
-        columns: [{ label: "First seen (UTC)", sort: "time", render: (r) => fmtTs(r.first_seen) }, { label: "Source", sort: "src", render: (r) => mono(`${r.src_ip}${r.src_port != null ? ":" + r.src_port : ""}`) }, { label: "Destination", sort: "dst", render: (r) => mono(`${r.dst_ip}${r.dst_port != null ? ":" + r.dst_port : ""}`) },
+        columns: [{ label: "First seen (UTC)", sort: "time", render: (r) => fmtTs(r.first_seen) }, { label: "Source", sort: "src", render: (r) => h("span", { class: "mono" }, pivotLink("src_ip", r.src_ip), r.src_port != null ? `:${r.src_port}` : "") }, { label: "Destination", sort: "dst", render: (r) => h("span", { class: "mono" }, pivotLink("dst_ip", r.dst_ip), r.dst_port != null ? `:${r.dst_port}` : "") },
           { label: "Proto", sort: "proto", render: (r) => r.app_proto && r.app_proto !== r.proto ? `${r.proto}/${r.app_proto}` : r.proto }, { label: "State", render: (r) => r.state }, { label: "Pkts", sort: "packets", cls: "num", render: (r) => fmtNum(r.packets) },
           { label: "Bytes", sort: "bytes", cls: "num", render: (r) => fmtBytes(r.bytes) }, { label: "Duration", sort: "duration", cls: "num", render: (r) => fmtDur(r.duration) }, { label: "Flags", render: (r) => mono(r.tcp_flags || "") }], rows: d.items }), pager(d, (p) => { f.page = p; load(); }));
     }
@@ -46,7 +75,8 @@ export async function render(ctx) {
     dr.body.append(loading());
     try {
       const r = await get(`/flows/${id}`);
-      clear(dr.body).append(kv([["Source", mono(`${r.src_ip}${r.src_port != null ? ":" + r.src_port : ""}`)], ["Destination", mono(`${r.dst_ip}${r.dst_port != null ? ":" + r.dst_port : ""}`)], ["Protocol", r.app_proto && r.app_proto !== r.proto ? `${r.proto} / ${r.app_proto}` : r.proto], ["State", r.state], ["TCP flags seen", r.tcp_flags || "–"],
+      clear(dr.body).append(kv([["Source", h("span", { class: "mono" }, pivotLink("src_ip", r.src_ip), ":", r.src_port != null ? pivotLink("src_port", r.src_port) : "–")], ["Destination", h("span", { class: "mono" }, pivotLink("dst_ip", r.dst_ip), ":", r.dst_port != null ? pivotLink("dst_port", r.dst_port) : "–")],
+        ["Protocol", h("span", {}, pivotLink("proto", r.proto), r.app_proto && r.app_proto !== r.proto ? h("span", {}, " / ", pivotLink("app_proto", r.app_proto)) : null)], ["State", pivotLink("state", r.state)], ["TCP flags seen", r.tcp_flags || "–"],
         ["First seen (UTC)", fmtTs(r.first_seen, true)], ["Last seen (UTC)", fmtTs(r.last_seen, true)], ["Duration", fmtDur(r.duration)], ["Forward", `${fmtNum(r.packets_fwd)} pkts, ${fmtBytes(r.bytes_fwd)}`], ["Reverse", `${fmtNum(r.packets_rev)} pkts, ${fmtBytes(r.bytes_rev)}`], ["Capture", `#${r.capture_id}`]]));
       dr.body.append(h("p", { class: "hint" }, "“Forward” is the direction of the first packet seen. Payloads are never stored."));
       const rel = r.related_findings || [];

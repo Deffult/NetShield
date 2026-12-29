@@ -16,20 +16,30 @@ from typing import Any
 
 TACTICS = {
     "TA0006": "Credential Access", "TA0007": "Discovery", "TA0008": "Lateral Movement", "TA0009": "Collection",
-    "TA0010": "Exfiltration", "TA0011": "Command and Control",
+    "TA0010": "Exfiltration", "TA0011": "Command and Control", "TA0040": "Impact",
 }
 TECHNIQUES: dict[str, dict[str, Any]] = {
+    "T1552.005": {"name": "Unsecured Credentials: Cloud Instance Metadata API", "tactics": ["TA0006"]},
     "T1046": {"name": "Network Service Discovery", "tactics": ["TA0007"]},
     "T1018": {"name": "Remote System Discovery", "tactics": ["TA0007"]},
     "T1071": {"name": "Application Layer Protocol", "tactics": ["TA0011"]},
+    "T1095": {"name": "Non-Application Layer Protocol", "tactics": ["TA0011"]},
+    "T1498": {"name": "Network Denial of Service", "tactics": ["TA0040"]},
+    "T1499": {"name": "Endpoint Denial of Service", "tactics": ["TA0040"]},
+    "T1498.002": {"name": "Network Denial of Service: Reflection Amplification", "tactics": ["TA0040"]},
     "T1071.004": {"name": "Application Layer Protocol: DNS", "tactics": ["TA0011"]},
     "T1557.002": {"name": "Adversary-in-the-Middle: ARP Cache Poisoning", "tactics": ["TA0006", "TA0009"]},
     "T1041": {"name": "Exfiltration Over C2 Channel", "tactics": ["TA0010"]},
     "T1048": {"name": "Exfiltration Over Alternative Protocol", "tactics": ["TA0010"]},
     "T1110": {"name": "Brute Force", "tactics": ["TA0006"]},
     "T1021": {"name": "Remote Services", "tactics": ["TA0008"]},
+    "T1074": {"name": "Data Staged", "tactics": ["TA0009"]},
+    "T1557": {"name": "Adversary-in-the-Middle", "tactics": ["TA0006", "TA0009"]},
+    "T1110.003": {"name": "Brute Force: Password Spraying", "tactics": ["TA0006"]},
 }
 RULE_TECHNIQUES: dict[str, list[str]] = {
+    "NS-R025": ["T1557"],  # a rogue DHCP server is the network-side half of an adversary-in-the-middle
+    "NS-R026": ["T1499"],  # starving the pool denies addresses to endpoints
     "NS-R001": ["T1046"],
     "NS-R002": ["T1018", "T1046"],
     "NS-R003": ["T1071.004"],
@@ -43,7 +53,20 @@ RULE_TECHNIQUES: dict[str, list[str]] = {
     "NS-R011": [],
     "NS-X001": [],  # techniques come from the alert metadata when Suricata supplies them
     "NS-X002": [],
+    "NS-X003": [],
     "NS-B001": [],
+    "NS-R012": ["T1071"],       # periodicity of command-and-control check-ins
+    "NS-R013": ["T1071.004", "T1048"],  # DNS application-layer protocol / exfiltration over alternative protocol
+    "NS-R020": [],
+    "NS-R014": ["T1041", "T1048"],
+    "NS-R022": ["T1552.005"],  # unsecured credentials: cloud instance metadata API
+    "NS-R023": ["T1095", "T1071"],  # non-application-layer protocol, and application-layer protocol as the carrier
+    "NS-R024": ["T1498.002"],  # network denial of service: reflection amplification
+    "NS-R017": ["T1046"],
+    "NS-R016": ["T1021"],
+    "NS-R015": [],
+    "NS-R018": ["T1048", "T1074"],  # exfiltration over an alternative protocol; staged data moved over a file share
+    "NS-R019": ["T1557", "T1110.003"],  # adversary-in-the-middle (relay) and password spraying are what the signals look like  # a fingerprint change has no single technique: the reason for the change decides               # behaviour drift has no single technique: the drift decides which one, if any
 }
 _ID = re.compile(r"^T\d{4}(\.\d{3})?$")
 

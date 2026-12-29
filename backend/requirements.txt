@@ -1,5 +1,7 @@
 # Runtime dependencies, pinned to the versions the test suite was run against (see docs/TESTING.md).
-starlette==1.7.0
+cryptography==51.0.1
+lxml==6.2.1
 pydantic==2.13.5
-uvicorn==0.54.0
 python-multipart==0.0.32
+starlette==1.7.0
+uvicorn==0.54.0

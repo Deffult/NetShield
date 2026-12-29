@@ -10,17 +10,22 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
 import pytest
 import uvicorn
+from cryptography.hazmat.primitives import hashes, padding
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+from app.core.jwt import b64url_encode
 
 from app.core.config import Settings
 from app.main import create_app
 from app.testdata.generator import SCENARIOS, write_scenario
 
-ADMIN_PASSWORD = "correct-horse-battery-9"
+ADMIN_PASSWORD = "correct-horse-battery-9"  # pragma: allowlist secret (a test fixture, not a real credential)
 HELD_OUT_SEED = 101  # tuning used seed 1; tests/evaluation use unseen seeds
 
 
@@ -54,6 +59,16 @@ class Headers(dict):
         return isinstance(k, str) and super().__contains__(k.lower())
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Report the redirect instead of following it: a test that asserts on Location must not chase it off-host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        return None
+
+
+_no_redirect = urllib.request.build_opener(_NoRedirect()).open
+
+
 class Client:
     def __init__(self, base: str):
         self.base = base
@@ -65,14 +80,16 @@ class Client:
         self.headers["Authorization"] = f"Bearer {body['token']}"
         return body  # type: ignore[no-any-return]
 
-    def request(self, method: str, path: str, body: Any = None, raw: bytes | None = None, headers: dict[str, str] | None = None) -> tuple[int, Any, dict[str, str]]:
+    def request(self, method: str, path: str, body: Any = None, raw: bytes | None = None, headers: dict[str, str] | None = None,
+                follow: bool = True) -> tuple[int, Any, dict[str, str]]:
         data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
         h = {**self.headers, **(headers or {})}
         if body is not None:
             h.setdefault("Content-Type", "application/json")
         req = urllib.request.Request(self.base + path, data=data, method=method, headers=h)
+        opener = urllib.request.urlopen if follow else _no_redirect
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with opener(req, timeout=60) as r:
                 payload, status, hdrs = r.read(), r.status, Headers(r.headers)
         except urllib.error.HTTPError as e:
             payload, status, hdrs = e.read(), e.code, Headers(e.headers)
@@ -84,14 +101,16 @@ class Client:
     def get(self, path: str) -> Any:
         return self.request("GET", path)
 
-    def upload(self, path: str, content: bytes, filename: str = "x.pcap", fields: dict[str, str] | None = None) -> tuple[int, Any, dict[str, str]]:
+    def upload(self, path: str, content: bytes, filename: str = "x.pcap", fields: dict[str, str] | None = None,
+               headers: dict[str, str] | None = None) -> tuple[int, Any, dict[str, str]]:
         b = uuid.uuid4().hex
         parts = []
         for k, v in (fields or {}).items():
             parts.append(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
         parts.append(f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode() + content + b"\r\n")
         parts.append(f"--{b}--\r\n".encode())
-        return self.request("POST", path, raw=b"".join(parts), headers={"Content-Type": f"multipart/form-data; boundary={b}"})
+        return self.request("POST", path, raw=b"".join(parts),
+                            headers={"Content-Type": f"multipart/form-data; boundary={b}", **(headers or {})})
 
     def wait_job(self, job_id: int, timeout: float = 60) -> dict[str, Any]:
         end = time.time() + timeout
@@ -209,3 +228,62 @@ def pg(request, browser, server):  # type: ignore[no-untyped-def]
     page.shot = shot
     yield page
     ctx.close()
+
+
+# ---------------------------------------------------------------- fake OpenID Connect provider
+@pytest.fixture(scope="module")
+def signing_key():
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+@pytest.fixture()
+def idp(signing_key):
+    """A real HTTP provider: JWKS, token endpoint, and a record of what the app sent."""
+    state = {"id_token": "", "last_form": {}, "jwks": None}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):  # keep the test output clean
+            pass
+
+        def do_GET(self):
+            if self.path.startswith("/jwks.json"):
+                body = json.dumps(state["jwks"]).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+        def do_POST(self):
+            length = int(self.headers.get("content-length") or 0)
+            raw = self.rfile.read(length).decode()
+            state["last_form"] = {k: v[0] for k, v in urllib.parse.parse_qs(raw).items()}
+            state["last_auth"] = self.headers.get("authorization", "")
+            body = json.dumps({"id_token": state["id_token"], "token_type": "Bearer", "expires_in": 300}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    port = free_port()
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    pub = signing_key.public_key().public_numbers()
+
+    def int_b64(i: int, length: int | None = None) -> str:
+        return b64url_encode(i.to_bytes(length or (i.bit_length() + 7) // 8, "big"))
+
+    state["jwks"] = {"keys": [{"kty": "RSA", "kid": "test-kid", "use": "sig", "alg": "RS256",
+                               "n": int_b64(pub.n), "e": int_b64(pub.e)}]}
+    state["issuer"] = f"http://127.0.0.1:{port}"
+    state["base"] = f"http://127.0.0.1:{port}"
+    state["port"] = port
+    yield state
+    srv.shutdown()
+
+

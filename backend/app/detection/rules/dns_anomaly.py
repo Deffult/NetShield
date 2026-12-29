@@ -31,6 +31,8 @@ def shannon_entropy(s: str) -> float:
 
 class DnsAnomaly(Rule):
     id = "NS-R003"
+    needs = ("dns",)  # reads DNS events, which only a packet capture produces
+
     name = "DNS anomalies"
     description = "Unusual DNS behaviour from one client: high query rate, high NXDOMAIN ratio, many unique subdomains of one domain, very long names, high-entropy labels. At least two independent indicators are required."
     category = "DNS anomaly"

@@ -1,6 +1,6 @@
 // App shell: hash router, capture-scope selector, theme, page lifecycle.
 import { get, ApiError } from "./api.js";
-import { h, clear, loading, errorBox, toast } from "./ui.js";
+import { h, clear, loading, errorBox, errText, toast } from "./ui.js";
 import { session, loadSession, showLogin, forcePasswordChange, signOut } from "./auth.js";
 
 const PAGES = [
@@ -9,8 +9,21 @@ const PAGES = [
   ["traffic", "Traffic Explorer", "☰", () => import("./pages/traffic.js")],
   ["map", "Network Map", "⌘", () => import("./pages/map.js")],
   ["detection", "Threat Detection", "⚑", () => import("./pages/detection.js")],
+  ["studio", "Detection Studio", "⌗", () => import("./pages/studio.js")],
+  ["behaviour", "Device Behaviour", "◈", () => import("./pages/behaviour.js")],
+  ["assets", "Assets", "▦", () => import("./pages/assets.js")],
+  ["timeline", "Entity Timeline", "⏱", () => import("./pages/timeline.js")],
   ["incidents", "Incidents", "✱", () => import("./pages/incidents.js")],
+  ["case", "Case Files", "❐", () => import("./pages/case.js")],
+  ["triage", "Triage Queue", "◫", () => import("./pages/triage.js")],
   ["reports", "Reports", "▤", () => import("./pages/reports.js")],
+  ["setup", "Setup", "◔", () => import("./pages/setup.js")],
+  ["integrations", "Integrations", "⇄", () => import("./pages/integrations.js")],
+  ["regression", "Rule Regression", "⟲", () => import("./pages/regression.js")],
+  ["evidence", "Evidence Packs", "⌸", () => import("./pages/evidence.js")],
+  ["evaluation", "Evaluation", "◎", () => import("./pages/evaluation.js")],
+  ["security", "Security Model", "⛨", () => import("./pages/security.js")],
+  ["audit", "Audit Log", "⌚", () => import("./pages/audit.js")],
   ["settings", "Settings", "⚙", () => import("./pages/settings.js")],
 ];
 
@@ -50,7 +63,7 @@ export async function refreshCaptures() {
     scope.captures = d.items;
   } catch (e) {
     scope.captures = [];
-    toast(`Could not load captures: ${e.message}`, "error");
+    toast(`Could not load captures: ${errText(e)}`, "error");
   }
   if (scope.captureId && !scope.captures.some((c) => c.id === scope.captureId)) scope.captureId = null;
   renderScopeSelect();
@@ -180,6 +193,6 @@ async function boot() {
   await enter();
 }
 // Anything that escapes a page's own error handling must still be visible to the user, never silent.
-window.addEventListener("unhandledrejection", (e) => { console.error(e.reason); toast(`Unexpected error: ${e.reason && e.reason.message ? e.reason.message : e.reason}`, "error"); });
-window.addEventListener("error", (e) => { toast(`Unexpected error: ${e.message}`, "error"); });
+window.addEventListener("unhandledrejection", (e) => { console.error(e.reason); toast(`Unexpected error: ${errText(e.reason && e.reason.message ? e.reason : new Error(String(e.reason)))}`, "error"); });
+window.addEventListener("error", (e) => { toast(`Unexpected error: ${errText(e.error || e)}`, "error"); });
 boot();

@@ -75,7 +75,7 @@ def test_lockout_after_repeated_failures_is_explained(pg):
         sign_in(pg, "admin", "wrong-wrong-wrong")
         pg.wait_for_selector(".form-error:has-text('Invalid')")
     sign_in(pg, "admin", ADMIN_PASSWORD)
-    pg.wait_for_selector(".form-error:has-text('Too many')")
+    pg.wait_for_selector(".form-error:has-text('locked after repeated failures')")
     pg.shot("Locked out", "Five failures lock the account and source address for a few minutes; the message says so.")
     assert pg.locator("#who-name").is_visible() is False
 
@@ -145,10 +145,32 @@ def test_admin_creates_user_who_must_change_password_first(pg, admin):
     assert users["amira"]["must_change"] is False
 
 
+def join_first_project(admin, username: str) -> None:
+    """Membership scopes what a user sees, so a user the test browses as must belong to the project holding the data."""
+    users = {u["username"]: u for u in admin.get(f"{A}/users")[1]["items"]}
+    project = admin.get(f"{A}/projects")[1]["items"][0]
+    st, body, _ = admin.request("POST", f"{A}/projects/{project['id']}/members", {"user_id": users[username]["id"], "role": "viewer" if username == "vera" else "analyst"})
+    assert st in (200, 201), body
+
+
+def test_a_user_who_belongs_to_no_project_is_told_why_the_app_is_empty(pg, admin, scenario_dir: Path):
+    """A new account with no project membership sees an empty app; the page says so instead of implying the network is clean."""
+    admin.analyze_file(scenario_dir / "10_mixed.pcap")
+    make_user(admin, "nadia", "analyst")
+    open_app(pg)
+    sign_in(pg, "nadia", "Another-Passw0rd!-changed")
+    pg.wait_for_selector("#who-name:has-text('nadia')")
+    go(pg, "incidents")
+    pg.wait_for_selector("main :text('not a member of any project')")
+    assert "no rule fired" not in pg.inner_text("main")
+    pg.shot("No project membership", "The empty state names the real reason: the account belongs to no project.")
+
+
 def test_viewer_sees_read_only_ui(pg, admin, scenario_dir: Path):
     """A viewer can browse every page, but upload, live capture, status changes, notes, rule edits, settings and user admin are unavailable."""
     admin.analyze_file(scenario_dir / "10_mixed.pcap")
     make_user(admin, "vera", "viewer")
+    join_first_project(admin, "vera")
     open_app(pg)
     sign_in(pg, "vera", "Another-Passw0rd!-changed")
     pg.wait_for_selector("#who-name:has-text('vera')")
@@ -180,6 +202,7 @@ def test_analyst_can_work_incidents_but_not_administer(pg, admin, scenario_dir: 
     """An analyst can change status and add a note under their own name, but cannot delete data or open admin features."""
     admin.analyze_file(scenario_dir / "10_mixed.pcap")
     make_user(admin, "alan", "analyst")
+    join_first_project(admin, "alan")
     open_app(pg)
     sign_in(pg, "alan", "Another-Passw0rd!-changed")
     pg.wait_for_selector("#who-name:has-text('alan')")

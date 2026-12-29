@@ -52,9 +52,9 @@ def _events(findings: Iterable[dict[str, Any]], incidents: Iterable[dict[str, An
     return out
 
 
-def to_cef(findings: Iterable[dict[str, Any]], incidents: Iterable[dict[str, Any]]) -> str:
-    lines = []
-    for e in _events(findings, incidents):
+def cef_line(e: dict[str, Any]) -> str:
+    """One CEF line for one event dict (as produced by ``_events``). Used by both the file export and syslog."""
+    if True:
         ext = [
             f"rt={int(e['start'] * 1000)}", f"start={int(e['start'] * 1000)}", f"end={int(e['end'] * 1000)}", f"externalId={cef_value(e['type'] + '-' + str(e['id']))}",
             f"cat={cef_value(e['category'])}", f"msg={cef_value(e['msg'])}",
@@ -73,7 +73,11 @@ def to_cef(findings: Iterable[dict[str, Any]], incidents: Iterable[dict[str, Any
             ext += ["cs3Label=incidentStatus", f"cs3={cef_value(e['status'])}"]
         if e["type"] == "finding" and e["incident_id"]:
             ext += ["cn4Label=incidentId", f"cn4={e['incident_id']}"]
-        lines.append("CEF:0|NetShield|NetShield|" + cef_header(VERSION) + "|" + "|".join([cef_header(e["sig"]), cef_header(e["name"]), str(CEF_SEVERITY.get(e["severity"], 5))]) + "|" + " ".join(ext))
+        return "CEF:0|NetShield|NetShield|" + cef_header(VERSION) + "|" + "|".join([cef_header(e["sig"]), cef_header(e["name"]), str(CEF_SEVERITY.get(e["severity"], 5))]) + "|" + " ".join(ext)
+
+
+def to_cef(findings: Iterable[dict[str, Any]], incidents: Iterable[dict[str, Any]]) -> str:
+    lines = [cef_line(e) for e in _events(findings, incidents)]
     return "\n".join(lines) + ("\n" if lines else "")
 
 

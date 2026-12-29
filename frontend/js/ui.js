@@ -74,8 +74,23 @@ export function emptyState(title, detail, action) {
 export function errorBox(err, retry) {
   const msg = err && err.message ? err.message : String(err);
   return h("div", { class: "state state-error", role: "alert" }, h("strong", {}, "Something went wrong"), h("p", {}, msg),
+    reference(err),
     err && err.details ? h("pre", { class: "details" }, JSON.stringify(err.details, null, 2)) : null,
     retry ? h("button", { class: "btn", onclick: retry }, "Retry") : null);
+}
+
+// The request id an admin can search the server log for. Rendered only when the server supplied one, so a network
+// failure (which never reached the server) does not show a reference that means nothing.
+export function reference(err) {
+  const id = err && err.requestId ? String(err.requestId) : "";
+  if (!id) return null;
+  return h("p", { class: "error-reference" }, "Reference: ", h("code", {}, id),
+    " - give this to an administrator to find the request in the server log.");
+}
+
+export function errText(err) {
+  const msg = err && err.message ? err.message : String(err);
+  return err && err.requestId ? `${msg} (reference ${err.requestId})` : msg;
 }
 
 export function toast(message, kind = "info") {
@@ -157,4 +172,32 @@ export function debounce(fn, ms = 300) {
 }
 export function kv(pairs) {
   return h("dl", { class: "kv" }, pairs.filter(Boolean).map(([k, v]) => [h("dt", {}, k), h("dd", {}, v ?? "–")]));
+}
+
+// A stable link to one entity. The app is usually served from http://127.0.0.1, where navigator.clipboard is not
+// available (it needs a secure context), so the fallback selects a hidden textarea and copies from it. If both fail the
+// link is shown in the message: a copy button that silently does nothing is worse than no button.
+export function copyLink(hash, label = "Copy link") {
+  return h("button", { class: "btn btn-sm", type: "button", onclick: async () => {
+    const url = new URL(hash, `${location.origin}${location.pathname}`).toString();
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.append(ta);
+        ta.select();
+        const ok = document.execCommand && document.execCommand("copy");
+        ta.remove();
+        if (!ok) throw new Error("the browser refused the copy");
+      }
+      toast("Link copied", "success");
+    } catch (e) {
+      toast(`Could not copy automatically - the link is ${url}`, "error");
+    }
+  } }, label);
 }

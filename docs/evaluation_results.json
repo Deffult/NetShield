@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-15 20:47:05 UTC",
+  "generated_at": "2026-12-27 21:56:00 UTC",
   "environment": {
-    "python": "3.13.18",
-    "platform": "Linux-6.18.44-fc-v1782-x86_64-with-glibc2.39",
-    "cpu_count": 2,
+    "python": "3.10.12",
+    "platform": "Linux-7.3.4-x86_64-with-glibc2.35",
+    "cpu_count": 1,
     "machine": "x86_64"
   },
   "thresholds": {
@@ -175,42 +175,125 @@
       "min_abs_unique_ports": 20,
       "min_abs_conn_count": 25,
       "min_abs_dns_queries": 25
+    },
+    "NS-R020": {
+      "min_captures": 1,
+      "max_features_reported": 4,
+      "min_new_values": 1
+    },
+    "NS-R012": {
+      "min_connections": 10,
+      "min_interval_s": 5.0,
+      "max_interval_s": 21600.0,
+      "score_threshold": 45.0,
+      "phase_tolerance": 0.15,
+      "benign_ports": [
+        53,
+        67,
+        68,
+        123,
+        137,
+        138,
+        161,
+        162,
+        546,
+        547,
+        1900,
+        5353,
+        5355,
+        67,
+        69
+      ],
+      "rare_destination_boost": 4.0
+    },
+    "NS-R013": {
+      "min_queries": 30,
+      "min_unique_names": 40,
+      "min_encoded_bytes": 6000,
+      "min_mean_entropy": 3.4,
+      "min_label_length": 16,
+      "min_nonresolving_ratio": 0.5,
+      "min_indicators": 3,
+      "max_query_rate": 20.0,
+      "window_seconds": 3600
+    },
+    "NS-R014": {
+      "min_out_bytes": 8000000,
+      "min_ratio": 6.0,
+      "min_destinations": 1,
+      "history_factor": 2.0,
+      "min_history_captures": 1,
+      "require_history": false,
+      "allow_sources": [],
+      "allow_destinations": []
+    },
+    "NS-R017": {
+      "window_seconds": 300,
+      "min_ports": 15,
+      "min_probes": 15,
+      "include_host_scan": true,
+      "max_ports_reported": 40
+    },
+    "NS-R016": {
+      "window_seconds": 1800,
+      "min_hops": 2,
+      "min_hosts": 3,
+      "include_ssh": false,
+      "max_depth": 6
+    },
+    "NS-R015": {
+      "min_handshakes": 1,
+      "ignore_server_names": [],
+      "ignore_ja3": []
+    },
+    "NS-R018": {
+      "min_bytes": 500000,
+      "flag_external": true,
+      "min_flows": 1,
+      "allow_hosts": []
+    },
+    "NS-R019": {
+      "min_servers_for_spread": 8,
+      "window_seconds": 900,
+      "min_bytes": 120,
+      "allow_destinations": []
     }
   },
+  "run_note": "20 seeds (501-520) x 21 scenarios = 420 synthetic captures, run in two halves of 10 seeds on the same machine in one session and summed here.",
   "evaluation": {
     "seeds": [
-      701,
-      702,
-      703,
-      704,
-      705,
-      706,
-      707,
-      708,
-      709,
-      710,
-      711,
-      712,
-      713,
-      714,
-      715,
-      716,
-      717,
-      718,
-      719,
-      720
+      501,
+      502,
+      503,
+      504,
+      505,
+      506,
+      507,
+      508,
+      509,
+      510,
+      511,
+      512,
+      513,
+      514,
+      515,
+      516,
+      517,
+      518,
+      519,
+      520
     ],
     "scenarios": 21,
     "runs": 420,
     "device_level": {
       "tp": 360,
-      "fp": 2,
+      "fp": 1,
       "fn": 0,
-      "tn": 2918,
-      "precision": 0.994475138121547,
+      "tn": 2919,
+      "precision": 0.99723,
       "recall": 1.0,
-      "f1": 0.9972299168975068,
-      "false_positive_rate": 0.0006849315068493151
+      "f1": 0.998613,
+      "false_positive_rate": 0.000342
     },
     "per_rule_recall": {
       "NS-R001": {
@@ -286,7 +369,7 @@
         "fp": 0,
         "fn": 0,
         "tn": 140,
-        "findings": 60,
+        "findings": 80,
         "incidents": 20,
         "errors": 0
       },
@@ -296,7 +379,7 @@
         "fp": 0,
         "fn": 0,
         "tn": 160,
-        "findings": 60,
+        "findings": 75,
         "incidents": 20,
         "errors": 0
       },
@@ -306,7 +389,7 @@
         "fp": 0,
         "fn": 0,
         "tn": 120,
-        "findings": 60,
+        "findings": 98,
         "incidents": 20,
         "errors": 0
       },
@@ -316,7 +399,7 @@
         "fp": 0,
         "fn": 0,
         "tn": 120,
-        "findings": 20,
+        "findings": 40,
         "incidents": 20,
         "errors": 0
       },
@@ -336,7 +419,7 @@
         "fp": 0,
         "fn": 0,
         "tn": 120,
-        "findings": 40,
+        "findings": 41,
         "incidents": 20,
         "errors": 0
       },
@@ -353,11 +436,11 @@
       "09_benign_high_volume": {
         "runs": 20,
         "tp": 0,
-        "fp": 2,
+        "fp": 0,
         "fn": 0,
-        "tn": 138,
-        "findings": 2,
-        "incidents": 2,
+        "tn": 140,
+        "findings": 0,
+        "incidents": 0,
         "errors": 0
       },
       "10_mixed": {
@@ -366,7 +449,7 @@
         "fp": 0,
         "fn": 0,
         "tn": 80,
-        "findings": 160,
+        "findings": 238,
         "incidents": 80,
         "errors": 0
       },
@@ -376,7 +459,7 @@
         "fp": 0,
         "fn": 0,
         "tn": 120,
-        "findings": 21,
+        "findings": 41,
         "incidents": 20,
         "errors": 0
       },
@@ -396,7 +479,7 @@
         "fp": 0,
         "fn": 0,
         "tn": 280,
-        "findings": 20,
+        "findings": 60,
         "incidents": 20,
         "errors": 0
       },
@@ -406,7 +489,7 @@
         "fp": 0,
         "fn": 0,
         "tn": 140,
-        "findings": 20,
+        "findings": 81,
         "incidents": 20,
         "errors": 0
       },
@@ -433,11 +516,11 @@
       "17_benign_symmetric_transfer": {
         "runs": 20,
         "tp": 0,
-        "fp": 0,
+        "fp": 1,
         "fn": 0,
-        "tn": 140,
-        "findings": 0,
-        "incidents": 0,
+        "tn": 139,
+        "findings": 1,
+        "incidents": 1,
         "errors": 0
       },
       "18_benign_admin_work": {
@@ -483,17 +566,9 @@
     },
     "false_positives": [
       {
-        "scenario": "09_benign_high_volume",
-        "seed": 709,
-        "device": "192.168.1.12",
-        "rules": [
-          "NS-R006"
-        ]
-      },
-      {
-        "scenario": "09_benign_high_volume",
-        "seed": 719,
-        "device": "192.168.1.12",
+        "scenario": "17_benign_symmetric_transfer",
+        "seed": 508,
+        "device": "192.168.1.11",
         "rules": [
           "NS-R006"
         ]
@@ -505,23 +580,11 @@
       "max": 1
     },
     "evidence_onset_offset_s": {
-      "NS-R001": {
-        "median": 0.0,
-        "min": 0.0,
-        "max": 340.0,
-        "n": 60
-      },
       "NS-R002": {
         "median": 0.0,
         "min": 0.0,
         "max": 0.0,
         "n": 20
-      },
-      "NS-R003": {
-        "median": 108.21727311611176,
-        "min": -19.782246112823486,
-        "max": 240.0,
-        "n": 40
       },
       "NS-R004": {
         "median": 0.0,
@@ -529,23 +592,17 @@
         "max": 0.0,
         "n": 40
       },
-      "NS-R005": {
-        "median": 0.009999990463256836,
-        "min": 0.0,
-        "max": 390.0,
-        "n": 60
-      },
-      "NS-R006": {
-        "median": 0.0,
-        "min": 0.0,
-        "max": 0.0,
-        "n": 20
-      },
       "NS-R007": {
         "median": 0.0,
         "min": 0.0,
         "max": 0.0,
         "n": 20
+      },
+      "NS-R003": {
+        "median": 110.12857592105865,
+        "min": -19.960936069488525,
+        "max": 239.7315490245819,
+        "n": 40
       },
       "NS-R008": {
         "median": 0.0,
@@ -560,42 +617,43 @@
         "n": 20
       },
       "NS-R010": {
-        "median": 2.52241051197052,
+        "median": 2.5193090438842773,
         "min": 0.0,
-        "max": 5.076662063598633,
+        "max": 5.077610969543457,
         "n": 40
       },
+      "NS-R005": {
+        "median": 0.009999990463256836,
+        "min": 0.0,
+        "max": 390.0,
+        "n": 60
+      },
       "NS-R011": {
-        "median": 15.056742072105408,
-        "min": 15.035423994064331,
-        "max": 15.077094078063965,
+        "median": 15.062068462371826,
+        "min": 15.038067102432251,
+        "max": 15.07898211479187,
         "n": 20
+      },
+      "NS-R006": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 20
+      },
+      "NS-R001": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 340.0,
+        "n": 60
       }
     },
     "throughput": {
-      "packets": 4485535,
-      "bytes": 2476548862,
-      "wall_seconds": 70.673,
-      "packets_per_second": 63469,
-      "megabytes_per_second": 35.04
+      "packets": 4520995,
+      "bytes": 2483435804,
+      "wall_seconds": 67.67,
+      "packets_per_second": 66809,
+      "megabytes_per_second": 36.7
     }
-  },
-  "scale_test_instrumented": {
-    "packets": 1000000,
-    "file_mb": 270.0,
-    "flows": 20000,
-    "findings": 0,
-    "instrumented_seconds_total": 124.34,
-    "instrumented_seconds_pipeline": 70.99,
-    "tracemalloc_peak_mb": 103.6,
-    "process_max_rss_mb": 314.6,
-    "note": "timing here includes tracemalloc overhead; see throughput in the scenario run for un-instrumented speed"
-  },
-  "scale_test_plain": {
-    "packets": 1000000,
-    "pipeline_seconds": 14.85,
-    "detection_seconds": 8.17,
-    "packets_per_second": 43433
   },
   "evasion_probes": {
     "slow_port_scan": {
@@ -605,7 +663,8 @@
       ],
       "detected_expected_rule_for_actor": true,
       "all_findings": [
-        "192.168.1.14:NS-R001"
+        "192.168.1.14:NS-R001",
+        "192.168.1.14:NS-R017"
       ]
     },
     "slow_host_scan": {
@@ -664,7 +723,8 @@
       ],
       "detected_expected_rule_for_actor": true,
       "all_findings": [
-        "192.168.1.10:NS-R007"
+        "192.168.1.10:NS-R007",
+        "192.168.1.10:NS-R014"
       ]
     },
     "slow_brute_force": {
@@ -675,7 +735,8 @@
       "detected_expected_rule_for_actor": true,
       "all_findings": [
         "192.168.1.14:NS-R004",
-        "192.168.1.14:NS-R008"
+        "192.168.1.14:NS-R008",
+        "192.168.1.14:NS-R012"
       ]
     },
     "slow_lateral_movement": {
@@ -685,8 +746,27 @@
       ],
       "detected_expected_rule_for_actor": true,
       "all_findings": [
-        "192.168.1.15:NS-R009"
+        "192.168.1.15:NS-R009",
+        "192.168.1.15:NS-R016",
+        "192.168.1.15:NS-R019"
       ]
     }
+  },
+  "scale_test_plain": {
+    "packets": 1000000,
+    "pipeline_seconds": 13.18,
+    "detection_seconds": 9.02,
+    "packets_per_second": 45047
+  },
+  "scale_test_instrumented": {
+    "packets": 1000000,
+    "file_mb": 270.0,
+    "flows": 20000,
+    "findings": 0,
+    "instrumented_seconds_total": 48.1,
+    "instrumented_seconds_pipeline": 27.24,
+    "tracemalloc_peak_mb": 110.9,
+    "process_max_rss_mb": 326.3,
+    "note": "timing here includes tracemalloc overhead; see throughput in the scenario run for un-instrumented speed"
   }
 }

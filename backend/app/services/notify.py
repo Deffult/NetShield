@@ -120,12 +120,15 @@ def _slim(d: dict[str, Any]) -> dict[str, Any]:
     keys = ("id", "capture_id", "title", "category", "severity", "risk_score", "confidence_score", "first_seen", "last_seen", "src_ips", "dst_ips", "summary", "status")
     out = {k: d[k] for k in keys if k in d}
     out["mitre"] = [{"id": t["id"], "name": t["name"]} for t in d.get("mitre", [])]
+    if "sensor" in d:  # a sensor alert travels in the incident envelope; the event name is what tells them apart
+        out["sensor"] = d["sensor"]
     return out
 
 
 class Notifier:
-    def __init__(self, db: Database):
+    def __init__(self, db: Database, settings: Any = None):
         self.db = db
+        self.settings = settings  # needed to open sealed channel secrets at delivery time
         self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="notify")
         self._lock = threading.Lock()
 
@@ -141,7 +144,10 @@ class Notifier:
 
     def _process(self, capture_id: int) -> None:
         for ch in self.db.query("SELECT * FROM notification_channels WHERE enabled=1"):
-            incs = self.db.query("SELECT id FROM incidents WHERE capture_id=? AND status='new' AND risk_score>=? ORDER BY risk_score DESC", (capture_id, ch["min_risk"]))
+            from .triage import suppressed_incident_ids
+
+            quiet = suppressed_incident_ids(self.db, self.db.scalar("SELECT project_id FROM capture_sessions WHERE id=?", (capture_id,)) or 0)
+            incs = [r for r in self.db.query("SELECT id FROM incidents WHERE capture_id=? AND status='new' AND risk_score>=? ORDER BY risk_score DESC", (capture_id, ch["min_risk"])) if r["id"] not in quiet]
             sent = 0
             suppressed = 0
             for r in incs:
@@ -171,8 +177,22 @@ class Notifier:
         self.db.execute("INSERT INTO notification_log(channel_id,incident_id,kind,ts,ok,detail) VALUES (?,NULL,'test',?,?,?)", (ch["id"], time.time(), int(ok), detail[:300]))
         return ok, detail
 
+    def _unseal(self, kind: str, cfg: dict[str, Any]) -> dict[str, Any]:
+        """Stored secrets are sealed at rest; open the one this channel needs before using it."""
+        field = SECRET_FIELDS.get(kind)
+        if not field or not cfg.get(field):
+            return cfg
+        from ..core.secrets import box as secret_box
+
+        settings = getattr(self, "settings", None)
+        if settings is None:
+            return cfg
+        out = dict(cfg)
+        out[field] = secret_box(settings).open(str(cfg[field]))
+        return out
+
     def deliver(self, ch: Any, event: str, inc: dict[str, Any]) -> tuple[bool, str]:
-        cfg = json.loads(ch["config"])
+        cfg = self._unseal(ch["kind"], json.loads(ch["config"]))
         err = ""
         for attempt in (1, 2):
             try:

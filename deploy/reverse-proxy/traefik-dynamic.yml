@@ -1,0 +1,54 @@
+# NetShield reverse proxy (Traefik, dynamic configuration). Loaded by traefik.yml above.
+#
+# NOT RUN in this repository's build environment: no Traefik binary there. Traefik validates this file at startup;
+# see the docker run command in traefik.yml and in deploy/README.md.
+#
+# X-Forwarded-For: Traefik appends the client address to X-Forwarded-For when it forwards, and only trusts an incoming
+# value from a peer listed in entryPoints.*.forwardedHeaders.trustedIPs. That is the behaviour the application needs
+# (it reads the last entry). X-Forwarded-Proto is set here explicitly because Traefik leaves it to the entryPoint's
+# scheme, and this example terminates TLS at the proxy.
+
+tls:
+  options:
+    netshield:
+      minVersion: VersionTLS12
+      sniStrict: true
+      cipherSuites:
+        - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+        - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+        - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
+        - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+
+http:
+  routers:
+    netshield:
+      rule: "Host(`netshield.example.internal`)"
+      entryPoints: [websecure]
+      service: netshield
+      middlewares: [netshield-headers, netshield-body]
+      tls:
+        options: netshield
+
+  services:
+    netshield:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: "http://127.0.0.1:8080"
+
+  middlewares:
+    netshield-headers:
+      headers:
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        contentTypeNosniff: true
+        frameDeny: true
+        referrerPolicy: no-referrer
+        customRequestHeaders:
+          X-Forwarded-Proto: https
+        customResponseHeaders:
+          Server: ""
+    netshield-body:
+      # at least the application's upload limit (NETSHIELD_MAX_UPLOAD_MB, 100 MB by default)
+      buffering:
+        maxRequestBodyBytes: 115343360

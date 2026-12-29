@@ -1,11 +1,13 @@
 // Thin fetch wrapper for the NetShield REST API. Every failure surfaces as an ApiError; nothing is swallowed.
 export class ApiError extends Error {
-  constructor(status, code, message, details) {
+  constructor(status, code, message, details, requestId) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.details = details;
+    // the server's id for this request: what a user quotes to an admin, who greps the JSON log line for it
+    this.requestId = requestId || null;
   }
 }
 
@@ -45,7 +47,7 @@ export async function api(method, path, { body, query } = {}) {
   if (!res.ok) {
     const err = data && data.error;
     signalAuth(res.status, err && err.code, path);
-    throw new ApiError(res.status, (err && err.code) || `http_${res.status}`, (err && err.message) || res.statusText, err && err.details);
+    throw new ApiError(res.status, (err && err.code) || `http_${res.status}`, (err && err.message) || res.statusText, err && err.details, err && err.request_id);
   }
   return data;
 }
@@ -61,6 +63,7 @@ function signalAuth(status, code, path) {
 export const get = (path, query) => api("GET", path, { query });
 export const post = (path, body) => api("POST", path, { body: body === undefined ? {} : body });
 export const patch = (path, body) => api("PATCH", path, { body });
+export const put = (path, body) => api("PUT", path, { body });
 export const del = (path, query) => api("DELETE", path, { query });
 
 // multipart upload with progress (fetch cannot report upload progress)
@@ -86,7 +89,7 @@ export function upload(file, fields, onProgress) {
       if (xhr.status >= 200 && xhr.status < 300 && data) return resolve(data);
       const err = data && data.error;
       signalAuth(xhr.status, err && err.code, "/captures/upload");
-      reject(new ApiError(xhr.status, (err && err.code) || `http_${xhr.status}`, (err && err.message) || "Upload failed", err && err.details));
+      reject(new ApiError(xhr.status, (err && err.code) || `http_${xhr.status}`, (err && err.message) || "Upload failed", err && err.details, err && err.request_id));
     };
     xhr.send(fd);
   });

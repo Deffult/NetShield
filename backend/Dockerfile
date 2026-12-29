@@ -5,8 +5,10 @@ WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
-RUN useradd --system --uid 10001 --no-create-home netshield && mkdir /data && chown netshield /data
-USER netshield
+RUN groupadd --system --gid 10001 netshield \
+ && useradd --system --uid 10001 --gid 10001 --no-create-home netshield \
+ && mkdir /data && chown 10001:10001 /data
+USER 10001:10001
 VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \

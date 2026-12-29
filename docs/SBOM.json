@@ -1,0 +1,156 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-28T10:00:55Z",
+    "component": {
+      "type": "application",
+      "name": "netshield",
+      "version": "0.1.0"
+    },
+    "tools": [
+      {
+        "vendor": "NetShield",
+        "name": "make_sbom.py",
+        "version": "1"
+      }
+    ],
+    "properties": [
+      {
+        "name": "python",
+        "value": "3.10.12"
+      },
+      {
+        "name": "transitive_dependencies",
+        "value": "not enumerated: only the direct pins are recorded"
+      },
+      {
+        "name": "hashes",
+        "value": "not recorded: the pins carry no hashes yet"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "cryptography",
+      "version": "51.0.1",
+      "purl": "pkg:pypi/cryptography@51.0.1",
+      "properties": [
+        {
+          "name": "pinned_in",
+          "value": "backend/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "lxml",
+      "version": "6.2.1",
+      "purl": "pkg:pypi/lxml@6.2.1",
+      "properties": [
+        {
+          "name": "pinned_in",
+          "value": "backend/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "playwright",
+      "version": "1.56.0",
+      "purl": "pkg:pypi/playwright@1.56.0",
+      "properties": [
+        {
+          "name": "pinned_in",
+          "value": "backend/requirements-dev.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pydantic",
+      "version": "2.13.5",
+      "purl": "pkg:pypi/pydantic@2.13.5",
+      "properties": [
+        {
+          "name": "pinned_in",
+          "value": "backend/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pytest",
+      "version": "9.1.1",
+      "purl": "pkg:pypi/pytest@9.1.1",
+      "properties": [
+        {
+          "name": "pinned_in",
+          "value": "backend/requirements-dev.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pytest-asyncio",
+      "version": "1.2.0",
+      "purl": "pkg:pypi/pytest-asyncio@1.2.0",
+      "properties": [
+        {
+          "name": "pinned_in",
+          "value": "backend/requirements-dev.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "python-multipart",
+      "version": "0.0.32",
+      "purl": "pkg:pypi/python-multipart@0.0.32",
+      "properties": [
+        {
+          "name": "pinned_in",
+          "value": "backend/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ruff",
+      "version": "0.14.3",
+      "purl": "pkg:pypi/ruff@0.14.3",
+      "properties": [
+        {
+          "name": "pinned_in",
+          "value": "backend/requirements-dev.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "starlette",
+      "version": "1.7.0",
+      "purl": "pkg:pypi/starlette@1.7.0",
+      "properties": [
+        {
+          "name": "pinned_in",
+          "value": "backend/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "uvicorn",
+      "version": "0.54.0",
+      "purl": "pkg:pypi/uvicorn@0.54.0",
+      "properties": [
+        {
+          "name": "pinned_in",
+          "value": "backend/requirements.txt"
+        }
+      ]
+    }
+  ]
+}

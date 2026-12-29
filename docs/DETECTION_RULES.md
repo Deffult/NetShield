@@ -397,6 +397,401 @@ All thresholds are editable per project on the **Threat Detection → Rules** pa
 
 **Limitations.** Devices with fewer than min_windows reference windows are cold-start and never flagged. Volume-only deviations (bytes/packets) are shown as context but do not create findings by themselves, because single large transfers are common and benign. A device that is already misbehaving when first observed contaminates its own baseline. Baselines are heuristic summaries, not models of 'normal'.
 
+## NS-R020 - Device behaviour drift
+
+- **Category:** Behavioural drift
+- **Default severity:** low
+
+**What it looks for.** An established internal device used a protocol, port, external peer, domain, TLS fingerprint or hour of activity that it never used in earlier captures of this project.
+
+**Logic.** Logic is described in the rule module; this generator has no entry for it yet.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "min_captures": 1,
+  "max_features_reported": 4,
+  "min_new_values": 1
+}
+```
+
+**Limitations.** Needs at least min_captures earlier capture(s) of the same project to have a history (default 1: the first capture teaches, the next one is compared). A feature is reported once: once the device repeats it, it is learned and later captures stay quiet. Set caps mean a very noisy capture cannot grow the profile without bound. Software updates, roaming laptops and one-off visits to a new site all produce drift, so a drift finding is a question ('did you expect this?'), not a verdict.
+
+## NS-R012 - Beaconing periodicity score
+
+- **Category:** Command and control indicators
+- **Default severity:** medium
+
+**What it looks for.** Repeated connections to one destination are scored for periodicity: phase coherence on the dominant period, interval jitter, missed-beat tolerance and coverage. A high score means the timing is timer-driven.
+
+**Logic.** Logic is described in the rule module; this generator has no entry for it yet.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "min_connections": 10,
+  "min_interval_s": 5.0,
+  "max_interval_s": 21600.0,
+  "score_threshold": 45.0,
+  "phase_tolerance": 0.15,
+  "benign_ports": [
+    53,
+    67,
+    68,
+    123,
+    137,
+    138,
+    161,
+    162,
+    546,
+    547,
+    1900,
+    5353,
+    5355,
+    67,
+    69
+  ],
+  "rare_destination_boost": 4.0
+}
+```
+
+**Limitations.** Score bands: above 70 a tight timer, 45-70 a jittered or drifting timer, below 30 no usable period. Periodicity is a property of automation, not of malice: update checks, telemetry, NTP, monitoring and mail clients are periodic too. Well-known benign ports are excluded and the score is a heuristic with visible components. A beacon that randomises its period per connection (not just its jitter) scores low by construction. Fewer than min_connections observations cannot be scored.
+
+## NS-R013 - DNS tunnelling
+
+- **Category:** Data exfiltration indicators
+- **Default severity:** high
+
+**What it looks for.** Queries to one domain carry a large encoded payload in their labels: many unique random-looking subdomains, high label entropy, TXT/NULL record use and a high share of non-resolving names, at a rate that is either bursty or deliberately slow.
+
+**Logic.** Logic is described in the rule module; this generator has no entry for it yet.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "min_queries": 30,
+  "min_unique_names": 40,
+  "min_encoded_bytes": 6000,
+  "min_mean_entropy": 3.4,
+  "min_label_length": 16,
+  "min_nonresolving_ratio": 0.5,
+  "min_indicators": 3,
+  "max_query_rate": 20.0,
+  "window_seconds": 3600
+}
+```
+
+**Limitations.** Only unencrypted DNS over UDP/53 is visible: DoT and DoH tunnels are invisible to this rule. The encoded volume is an estimate from name lengths, not measured payload bytes. Domain fronting, CDN hostnames with hashes and some security products produce many unique random-looking names, which is why volume, entropy and at least three independent indicators are all required. Base-domain extraction is heuristic (no public suffix list), so a domain under a multi-part suffix can be attributed to the wrong parent.
+
+## NS-R014 - Host egress volume and ratio
+
+- **Category:** Data exfiltration indicators
+- **Default severity:** high
+
+**What it looks for.** An internal host's total upload volume and out/in ratio to external hosts exceed both an absolute floor and (when history exists) the host's own usual egress profile.
+
+**Logic.** Logic is described in the rule module; this generator has no entry for it yet.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "min_out_bytes": 8000000,
+  "min_ratio": 6.0,
+  "min_destinations": 1,
+  "history_factor": 2.0,
+  "min_history_captures": 1,
+  "require_history": false,
+  "allow_sources": [],
+  "allow_destinations": []
+}
+```
+
+**Limitations.** Volume and direction only: content is never inspected, so backups, cloud sync, video uploads and software updates look the same. Known upload sources and destinations can be listed in allow_sources / allow_destinations. With no history the rule falls back to the absolute floor and says so in the evidence (require_history=true makes it silent until it has a baseline). Split transfers under the floor, and tunnelling inside DNS, are other rules' ground (NS-R007 aggregate pass, NS-R013).
+
+## NS-R017 - Scan type classification
+
+- **Category:** Reconnaissance
+- **Default severity:** medium
+
+**What it looks for.** A source probes many ports on one host; the probe flags and outcomes are classified as a SYN scan, a connect scan, a stealth (FIN/XMAS/NULL) scan, a UDP scan, or service discovery after open ports were found.
+
+**Logic.** Logic is described in the rule module; this generator has no entry for it yet.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "window_seconds": 300,
+  "min_ports": 15,
+  "min_probes": 15,
+  "include_host_scan": true,
+  "max_ports_reported": 40
+}
+```
+
+**Limitations.** A classification of the probes that were visible, nothing more: encrypted or fragmented probes, scans spread over several sources, and scans slower than the window are not classified. A busy proxy or a monitoring sweep can produce the same pattern. The window is tumbling, anchored at the source's first probe, so a very long scan is classified per window.
+
+## NS-R016 - Lateral movement path
+
+- **Category:** Lateral movement
+- **Default severity:** high
+
+**What it looks for.** Internal hosts are reached over administrative services and then reach further internal hosts inside one window: the rule reports the chain of hops, not just the count of sessions.
+
+**Logic.** Logic is described in the rule module; this generator has no entry for it yet.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "window_seconds": 1800,
+  "min_hops": 2,
+  "min_hosts": 3,
+  "include_ssh": false,
+  "max_depth": 6
+}
+```
+
+**Limitations.** Only the services listed (SMB, RDP, WinRM, WMI, optionally SSH) are followed, and only when the session completed a handshake: a failed or blocked attempt breaks the chain. Legitimate administration, patch deployment, backup and vulnerability scanning produce the same shape - the path is a lead to investigate, not proof of compromise. Encrypted protocols reveal the connection, never the command that ran in it.
+
+## NS-R015 - TLS fingerprint change on a known host
+
+- **Category:** TLS client anomaly
+- **Default severity:** medium
+
+**What it looks for.** A device presented a different TLS client fingerprint (JA3) to a server it had already spoken to in an earlier capture of this project.
+
+**Logic.** Logic is described in the rule module; this generator has no entry for it yet.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "min_handshakes": 1,
+  "ignore_server_names": [],
+  "ignore_ja3": []
+}
+```
+
+**Limitations.** Only ClientHellos that fit in one TCP segment are fingerprinted; QUIC and ECH-hiding server names are invisible. A browser or library update legitimately changes JA3, and so does an interception proxy, so a change is a question ('was this expected?'), not a verdict. Servers and fingerprints can be excluded with ignore_server_names / ignore_ja3. The comparison is against captures analysed for this project, so a fresh project has no history and reports nothing.
+
+## NS-R018 - File transfer over FTP, SMB, TFTP or NFS
+
+- **Category:** Data exfiltration indicators
+- **Default severity:** medium
+
+**What it looks for.** A host moved data over a file-transfer protocol; the finding names the protocol, the peer, the direction and the volume, and flags a transfer that crossed the perimeter.
+
+**Logic.** Logic is described in the rule module; this generator has no entry for it yet.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "min_bytes": 500000,
+  "flag_external": true,
+  "min_flows": 1,
+  "allow_hosts": []
+}
+```
+
+**Limitations.** Flow-level only: the pipeline does not reassemble file payloads, so there are no file names, no file counts and no hashes - the evidence says this explicitly instead of implying a hash was checked. A transfer inside an encrypted tunnel (SMB3 with encryption, FTPS, SFTP on 22) is only visible as volume on its port and is not classified here unless it uses a listed port. Large expected transfers (backups, software distribution) will appear; allow_hosts silences known file servers, and NS-R007/NS-R014 remain the volume rules.
+
+## NS-R019 - Authentication protocol anomaly (Kerberos / NTLM / LDAP)
+
+- **Category:** Credential access indicators
+- **Default severity:** high
+
+**What it looks for.** Authentication traffic crosses the perimeter, NTLM is used to a server that also served Kerberos (a downgrade signal), or one client fans authentication out to an unusual number of servers.
+
+**Logic.** Logic is described in the rule module; this generator has no entry for it yet.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "min_servers_for_spread": 8,
+  "window_seconds": 900,
+  "min_bytes": 120,
+  "allow_destinations": []
+}
+```
+
+**Limitations.** Flow metadata only: no success/failure, no principals, no realms, and no way to see which of NTLM or Kerberos a session really used when they share a port. A flow must carry bytes in both directions to count, so a port scan that touches 445 is not read as authentication. when they share a port. An external identity provider or a cloud LDAP service is a legitimate reason for authentication to leave the building - list it in allow_destinations. Kerberos traffic to a domain controller outside the capture's internal ranges is reported as perimeter authentication, so set the internal ranges to match the site before reading that finding as an incident.
+
+## NS-R022 - Cloud instance metadata access
+
+- **Category:** Credential access indicators
+- **Default severity:** high
+
+**What it looks for.** An internal host contacted a cloud instance metadata endpoint, which is where temporary cloud credentials and instance identity documents are served.
+
+**Logic.** Matches a connection from an internal host to a known cloud instance metadata address (169.254.169.254, fd00:ec2::254, 100.100.100.200, 169.254.170.2, 169.254.169.123). Every connection is counted and the endpoint's provider is named; `min_requests` sets how many are needed and `allow_sources` silences a known agent by address. The rule sees addresses, not payloads, so the requested path is not evaluated: it cannot tell an authorised agent from an attacker who has landed on the host.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "endpoints": [
+    "100.100.100.200",
+    "169.254.169.123",
+    "169.254.169.254",
+    "169.254.170.2",
+    "fd00:ec2::254"
+  ],
+  "min_requests": 1,
+  "allow_sources": []
+}
+```
+
+**Limitations.** The rule sees the address, not the payload: it cannot tell an authorised monitoring agent from an attacker who has landed on the host, and the flow model does not retain payloads, so the requested path (for example /latest/meta-data/iam/security-credentials/) is not evaluated in this build. IMDSv2 (token-based) requests look the same as IMDSv1 here. Metadata access through a proxy, or to a metadata service at a non-standard address, is not detected. CREDENTIAL_HINTS is kept in the module for the payload-aware version of this rule.
+
+## NS-R023 - ICMP tunnelling
+
+- **Category:** Command and control indicators
+- **Default severity:** high
+
+**What it looks for.** A host sending ICMP echo requests with payloads far above a normal ping, at a machine-regular
+cadence, in volume: the shape of a covert channel over ICMP rather than an ordinary ping.
+
+**Logic.** For each source/destination pair it measures the number of echo requests, the median payload size, the
+coefficient of variation of the gaps between them, and the time span. All four must pass: at least 20 packets, a median
+payload of at least 96 bytes (an ordinary ping tops out at 56), a variation of at most 0.35 of the mean gap, and a span
+of at least 20 seconds. Payload size is derived from the frame length minus the Ethernet, IP and ICMP headers, which is
+why it is described as an estimate.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "min_packets": 20,
+  "min_median_payload": 96,
+  "max_interval_cv": 0.35,
+  "min_span_seconds": 20.0
+}
+```
+
+**Limitations.** It never reads the payload, only its size, so an encrypted tunnel and a large ping look identical and a
+tunnel that pads every packet to a normal ping size is invisible. Fragmented ICMP defeats the size test, because frame
+sizes say nothing about the reassembled payload. ICMPv6 neighbour discovery is not examined. A monitoring system that
+pings at a fixed interval with large payloads will look like a tunnel; the evidence lists the endpoints and the interval
+profile so that can be checked quickly. Every finding carries a `not_checked` list saying all of this.
+
+## NS-R024 - UDP reflection and amplification
+
+- **Category:** Denial of service indicators
+- **Default severity:** high
+
+**What it looks for.** Two shapes of a reflection attack, reported separately because they mean different things:
+
+- **reflector abused** - a host inside answers on an amplification-prone UDP service port (NTP 123, DNS 53, memcached
+  11211, SSDP 1900, CLDAP 389, SNMP 161, chargen 19, RIP 520) with replies far larger than what it received, to many
+  distinct destinations, inside one burst window. That is your host being used to flood somebody else.
+- **victim targeted** - a host inside receives many large replies on an ephemeral port from many distinct external
+  sources whose source port is one of those services. That is your host being flooded.
+
+**Logic.** Reads flow metadata only: packet and byte counts per flow, ports, endpoints, timestamps. For each candidate it
+requires at least 20 separate flows (many peers, not one long conversation), at least 15 distinct peers (a single big
+answer is a legitimate reply), an amplification ratio of at least 3x, at least 100000 bytes, and the whole burst inside
+300 seconds.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "service_ports": [19, 53, 123, 161, 389, 520, 1900, 11211],
+  "min_replies": 20,
+  "min_distinct_peers": 15,
+  "min_amplification": 3.0,
+  "min_total_bytes": 100000,
+  "window_seconds": 300.0,
+  "allow_reflectors": []
+}
+```
+
+**Limitations.** Flow metadata only: it cannot tell a spoofed request from a real one and reads no payloads. A busy
+public resolver or an NTP pool member answering many clients looks the same as an abused reflector, so list known ones in
+`allow_reflectors`. TCP-based reflection is not covered. Every finding carries a `not_checked` list saying all of this.
+
+## NS-R025 - Rogue DHCP server
+
+- **Category:** DHCP anomaly
+- **Default severity:** high
+
+**What it looks for.** A DHCP server that should not be answering. Two modes, and the mode is named on the finding:
+
+- **transaction conflict** (no configuration needed) - one DHCP transaction identifier answered by two different
+  servers. The server that answers second is the one reported: two servers racing for one client is either a
+  misconfigured second server or somebody who put one there on purpose.
+- **known-servers list** - with `allow_servers` set, any OFFER or ACK from a server identifier that is not on the list.
+
+**Logic.** Reads parsed DHCP messages only: the fixed header plus options 50 (requested IP), 51 (lease time), 53
+(message type) and 54 (server identifier). Nothing else in the packet is kept. An OFFER or ACK is attributed to the
+server identifier it carries, so the finding's entity is `dhcp-server:<server-id>`.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "allow_servers": [],
+  "min_conflict_xids": 1
+}
+```
+
+**Who may change it.** `allow_servers` is the security-relevant field: an empty list means the rule decides by
+transaction conflict alone. It is changed through the rule-parameter endpoint, which records who changed what and when;
+the change is audited, and the finding's evidence repeats the list in force at the time.
+
+**Limitations.** Needs a packet capture: a flow-only import (Suricata EVE, Zeek conn.log) carries no DHCP messages and
+both DHCP rules are skipped with the reason recorded. What a server handed out (gateway option 3, DNS option 6, WPAD
+option 252) is not parsed, so the finding is about the server, not about what it configured. A capture that sees only
+one side of the race sees one server and no conflict, so a lone rogue server that wins every transaction is invisible
+without `allow_servers`. DHCPv6 (UDP 546/547) is not parsed at all. Every finding carries a `not_checked` list.
+
+## NS-R026 - DHCP starvation and rapid lease change
+
+- **Category:** DHCP anomaly
+- **Default severity:** medium
+
+**What it looks for.** Three shapes of DHCP denial of service, each reported as its own finding with `shape` in the
+evidence:
+
+- **starvation** - one source asking for addresses under at least 20 different client MACs inside one window. That is
+  the pool being taken so real clients cannot get an address.
+- **rapid lease change** - one client MAC claiming at least 10 different addresses inside one window, instead of
+  renewing the one it has.
+- **NAK burst** - at least 15 DHCPNAKs to one client inside a minute: a working lease being torn down repeatedly.
+
+**Logic.** Reads parsed DHCP messages only, and groups them by source and window. The entity for a starvation finding is
+the frame's source MAC (`mac:<addr>`) when the capture carries one, because the client MAC inside the message
+(`chaddr`) is exactly what an attacker varies; the message's own MAC is reported in the evidence alongside the count.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "window_seconds": 120.0,
+  "min_distinct_macs": 20,
+  "min_leases_per_client": 10,
+  "nak_window_seconds": 60.0,
+  "min_naks": 15
+}
+```
+
+**Who may change it.** The thresholds are the security-relevant fields: they decide how much of this traffic is normal
+on this network. They are changed through the rule-parameter endpoint, which records who changed what and when; the
+change is audited.
+
+**Limitations.** Needs a packet capture, for the same reason as NS-R025. A provisioning server, a PXE boot farm or a
+hypervisor creating guests asks for many addresses under many MACs and looks exactly like starvation; the source
+address and the frame MAC are the only things that tell them apart, and both can be spoofed. Whether the pool was
+actually exhausted is not visible: the real server's lease table is not in the capture. Rogue DHCPv6 and DHCP relay
+traffic are not evaluated. Every finding carries a `not_checked` list.
+
 ## Risk and confidence scoring
 
 Risk and confidence are separate. **Risk**: how harmful the activity could be if it is malicious. **Confidence**: how strongly the observed evidence supports the detection. Both are **heuristic scores from 0 to 100, not calibrated probabilities**; no calibration against real incident data has been performed. Every finding and incident returns its additive `score_breakdown`, and the UI shows it.

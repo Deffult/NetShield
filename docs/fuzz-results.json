@@ -1,0 +1,11 @@
+{
+  "iterations": 5000,
+  "seed": 20261228,
+  "corpus": 12,
+  "accepted": 2858,
+  "rejected": 2142,
+  "crashes": [],
+  "hangs": [],
+  "slowest_case_seconds": 0.016,
+  "wall_seconds": 7.93
+}

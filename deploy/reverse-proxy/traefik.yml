@@ -1,0 +1,37 @@
+# NetShield reverse proxy (Traefik, static configuration): TLS termination in front of the bundled frontend.
+#
+# NOT RUN in this repository's build environment: there is no Traefik binary there. On a host with Docker:
+#     docker run --rm -v "$PWD/deploy/reverse-proxy:/etc/traefik:ro" traefik:v3.1 --configFile=/etc/traefik/traefik.yml
+# (a bad configuration fails that command at startup with the offending key named), and with the binary alone:
+#     traefik version && traefik healthcheck --ping
+#
+# The dynamic half (routers, service, headers middleware, TLS options) is traefik-dynamic.yml beside this file.
+# Set NETSHIELD_COOKIE_SECURE=on and NETSHIELD_TRUST_PROXY=on on the backend.
+
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+  websecure:
+    address: ":443"
+    http:
+      tls: {}
+
+providers:
+  file:
+    filename: /etc/traefik/traefik-dynamic.yml
+    watch: false
+
+log:
+  level: INFO
+
+accessLog: {}
+
+# No dashboard and no API: this proxy has nothing to expose that an operator needs remotely.
+api:
+  dashboard: false

@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "note": "Detection regression corpus: small generated captures with the findings each one must produce, and why. Run with `cd backend && python3 -m app.regression.corpus`. A capture that stops producing an expected rule means the detector went blind to it; a rule that fires without an expectation means new noise. Changing an expectation needs --update --reason, which records the reason in corpus/CHANGELOG.md.",
+  "captures": [
+    {
+      "name": "benign_browsing",
+      "scenario": "01_normal_browsing",
+      "seed": 701,
+      "why": "ordinary web traffic from one workstation: nothing may fire, so a threshold change that makes this loud is caught here rather than in production",
+      "expect": [],
+      "sha256": "d4e2c38b6309200797c3a62b29bca88dfa81a74ab30616a83605dfba10384340"
+    },
+    {
+      "name": "benign_high_volume",
+      "scenario": "09_benign_high_volume",
+      "seed": 702,
+      "why": "a busy but legitimate host: volume-based rules must stay quiet, which is what stops a lowered threshold from being free",
+      "expect": [],
+      "sha256": "e229ea049327bb65d5ae444184158c2fb5dfd50d9b33e04fabfc0037fe86f08a"
+    },
+    {
+      "name": "port_scan",
+      "scenario": "02_port_scan",
+      "seed": 703,
+      "why": "one internal host sweeping ports on one target: the scan rule must fire, and the corpus pins how many times",
+      "expect": [
+        {
+          "rule_id": "NS-R001",
+          "count": 1
+        },
+        {
+          "rule_id": "NS-R006",
+          "count": 1
+        },
+        {
+          "rule_id": "NS-R017",
+          "count": 1
+        }
+      ],
+      "sha256": "526b874c2fc2f7c1abd5db36664f4c2fe58e28e6e91574eae884daecf39c090f"
+    },
+    {
+      "name": "dns_anomaly",
+      "scenario": "04_dns_anomaly",
+      "seed": 704,
+      "why": "DNS with anomalous query volume and long labels: the DNS rule must keep firing on it",
+      "expect": [
+        {
+          "rule_id": "NS-B001",
+          "count": 1
+        },
+        {
+          "rule_id": "NS-R003",
+          "count": 1
+        },
+        {
+          "rule_id": "NS-R006",
+          "count": 1
+        },
+        {
+          "rule_id": "NS-R013",
+          "count": 1
+        }
+      ],
+      "sha256": "3ad5b08ad209a1f3c9795b5cf3fa68fb78ecced0155f7bd1b8ec3b9ce66d5f50"
+    },
+    {
+      "name": "beacon",
+      "scenario": "05_beacon",
+      "seed": 705,
+      "why": "regular callbacks to one destination: the beaconing rule must keep firing, and periodicity must not be tuned away",
+      "expect": [
+        {
+          "rule_id": "NS-R004",
+          "count": 1
+        },
+        {
+          "rule_id": "NS-R012",
+          "count": 1
+        }
+      ],
+      "sha256": "f5ec2f49d2fc6ec2c29cce2d0a1fc73a4e09174f291a07bd624757332def5cf1"
+    },
+    {
+      "name": "exfiltration",
+      "scenario": "11_exfiltration",
+      "seed": 706,
+      "why": "asymmetric upload from an internal host: the exfiltration rule must keep firing",
+      "expect": [
+        {
+          "rule_id": "NS-R007",
+          "count": 1
+        },
+        {
+          "rule_id": "NS-R014",
+          "count": 1
+        }
+      ],
+      "sha256": "44b2e5a33fc0b9cc6f681c0fe6bfb2ff43c99e96b3a55c41712eaffc45e13913"
+    },
+    {
+      "name": "brute_force",
+      "scenario": "12_brute_force",
+      "seed": 707,
+      "why": "many failed service attempts against one host: the brute-force rule must keep firing",
+      "expect": [
+        {
+          "rule_id": "NS-R008",
+          "count": 1
+        }
+      ],
+      "sha256": "5c80e6634a6e868740b0d9cb38b604e8ff430fdccaf6b6235b235a0b5fa17590"
+    },
+    {
+      "name": "tls_fingerprints",
+      "scenario": "19_tls_fingerprints",
+      "seed": 708,
+      "why": "several clients with distinct JA3 fingerprints: the TLS inventory rule must keep firing",
+      "expect": [
+        {
+          "rule_id": "NS-R011",
+          "count": 1
+        }
+      ],
+      "sha256": "1b00e1f056e04dad5a8316cf199275084e131f99da833fb93106be6c5d445a30"
+    },
+    {
+      "name": "cloud_metadata",
+      "scenario": "22_cloud_metadata",
+      "seed": 709,
+      "why": "an internal host reaching the cloud metadata endpoint: NS-R022 must keep firing, which is the rule added in wave 24",
+      "expect": [
+        {
+          "rule_id": "NS-R022",
+          "count": 1
+        }
+      ],
+      "sha256": "af478d17bd1ba994f5d87d92c79cc5810c4a07b7c9224dc2bf0bd5589e9d3ad4"
+    }
+  ]
+}

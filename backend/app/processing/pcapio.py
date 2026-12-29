@@ -7,6 +7,7 @@ empty file) raises ``CaptureFormatError``.
 """
 from __future__ import annotations
 
+import os
 import struct
 from dataclasses import dataclass, field
 from typing import BinaryIO, Iterator
@@ -36,6 +37,10 @@ class ReaderStats:
     bad_records: int = 0
     notes: list[str] = field(default_factory=list)
     bytes_read: int = 0
+    # Where this pass started and where the last complete record ended. ``end_offset`` is the resume point for a capture
+    # that is still being written: a partial trailing record is not counted, so the next pass starts at its first byte.
+    start_offset: int = 0
+    end_offset: int = 0
 
 
 PCAP_MAGICS = {
@@ -62,24 +67,62 @@ def sniff(path: str) -> str:
     raise CaptureFormatError("unrecognised capture magic number (not PCAP or PCAPNG)")
 
 
-def read_packets(path: str, stats: ReaderStats | None = None) -> Iterator[RawPacket]:
-    stats = stats if stats is not None else ReaderStats()
-    kind = sniff(path)
-    stats.format = kind
-    with open(path, "rb") as f:
-        if kind == "pcap":
-            yield from _read_pcap(f, stats)
-        else:
-            yield from _read_pcapng(f, stats)
-
-
-def _read_pcap(f: BinaryIO, stats: ReaderStats) -> Iterator[RawPacket]:
-    hdr = f.read(24)
+def _pcap_header(hdr: bytes) -> tuple[str, float, int, int]:
+    """Parse the 24-byte PCAP global header into (endianness, timestamp resolution, snaplen, linktype)."""
     if len(hdr) < 24:
         raise CaptureFormatError("truncated PCAP global header")
     endian, res = PCAP_MAGICS[hdr[:4]]
     _vmaj, _vmin, _tz, _sig, snaplen, linktype = struct.unpack(endian + "HHiIII", hdr[4:])
+    return endian, res, snaplen, linktype
+
+
+def read_packets(path: str, stats: ReaderStats | None = None, start_offset: int = 0) -> Iterator[RawPacket]:
+    """Yield packets, optionally resuming at ``start_offset`` bytes into a PCAP file.
+
+    Resuming is what makes analysing a growing capture cheap: the caller keeps the offset of the last complete record
+    and a second pass parses only the bytes added since. Two things are refused rather than papered over:
+
+    * a file that is now shorter than the offset - it was truncated or replaced, so continuing would either skip
+      packets or read nonsense. The caller is told to analyse it again from the start.
+    * resuming inside a PCAPNG file - its blocks refer to an interface table read earlier in the file, so a mid-file
+      seek cannot know the link type of the packets that follow. The caller falls back to a full read (see
+      ``pipeline.CaptureStream``), which is slower but correct.
+    """
+    stats = stats if stats is not None else ReaderStats()
+    kind = sniff(path)
+    stats.format = kind
+    size = os.path.getsize(path)
+    if start_offset < 0:
+        raise CaptureFormatError(f"start offset {start_offset} is negative")
+    if start_offset > size:
+        raise CaptureFormatError(
+            f"cannot resume at byte {start_offset}: the file is {size} bytes now, so it shrank or was replaced since it "
+            f"was last analysed. Refusing to guess; analyse it again from the start."
+        )
+    if start_offset and kind != "pcap":
+        raise CaptureFormatError(f"cannot resume inside a {kind} file: block references point earlier in the file")
+    stats.start_offset = start_offset
+    with open(path, "rb") as f:
+        if kind == "pcap":
+            if start_offset:
+                endian, res, snaplen, linktype = _pcap_header(f.read(24))
+                stats.linktypes.add(linktype)
+                f.seek(start_offset)
+                yield from _read_pcap_records(f, stats, endian, res, snaplen, linktype)
+            else:
+                yield from _read_pcap(f, stats)
+        else:
+            yield from _read_pcapng(f, stats)
+        stats.end_offset = stats.end_offset or f.tell()
+
+
+def _read_pcap(f: BinaryIO, stats: ReaderStats) -> Iterator[RawPacket]:
+    endian, res, snaplen, linktype = _pcap_header(f.read(24))
     stats.linktypes.add(linktype)
+    yield from _read_pcap_records(f, stats, endian, res, snaplen, linktype)
+
+
+def _read_pcap_records(f: BinaryIO, stats: ReaderStats, endian: str, res: float, snaplen: int, linktype: int) -> Iterator[RawPacket]:
     rec = struct.Struct(endian + "IIII")
     while True:
         rh = f.read(16)
@@ -100,8 +143,9 @@ def _read_pcap(f: BinaryIO, stats: ReaderStats) -> Iterator[RawPacket]:
             stats.notes.append("truncated packet data at end of file")
             return
         stats.records += 1
+        stats.end_offset = f.tell()
         if not stats.records & 255:
-            stats.bytes_read = f.tell()
+            stats.bytes_read = stats.end_offset
         yield RawPacket(ts=sec + frac * res, linktype=linktype, data=data, orig_len=orig)
 
 

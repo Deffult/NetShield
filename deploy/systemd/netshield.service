@@ -1,0 +1,41 @@
+[Unit]
+Description=NetShield network analysis server
+Documentation=file:///opt/netshield/docs/INSTALLATION.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=netshield
+Group=netshield
+WorkingDirectory=/opt/netshield/backend
+# Secrets come from the environment file, not from this unit: NETSHIELD_ADMIN_PASSWORD and NETSHIELD_SECRET_KEY
+# live in /etc/netshield/netshield.env, owned root:netshield, mode 0640.
+EnvironmentFile=/etc/netshield/netshield.env
+Environment=NETSHIELD_DATA_DIR=/var/lib/netshield
+Environment=NETSHIELD_HOST=127.0.0.1
+Environment=NETSHIELD_PORT=8000
+ExecStart=/opt/netshield/.venv/bin/python -m app.main
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+# Hardening: the process needs its data directory and nothing else.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+ReadWritePaths=/var/lib/netshield
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

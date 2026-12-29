@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 from starlette.requests import Request
 
+from ....core.secrets import box as secret_box
 from ....services.notify import MASK, SECRET_FIELDS, ConfigError, public_config, validate_config
 from ..common import ApiError, not_found, qint, route, services
 
@@ -25,6 +26,16 @@ class ChannelPatch(BaseModel):
     config: dict[str, Any] | None = None
     min_risk: float | None = Field(default=None, ge=0, le=100)
     enabled: bool | None = None
+
+
+def _sealed(kind: str, cfg: dict[str, Any], svc: Any) -> dict[str, Any]:
+    """Seal the secret field before it is stored; the API only ever returns it masked."""
+    field = SECRET_FIELDS.get(kind)
+    if not field or not cfg.get(field):
+        return cfg
+    out = dict(cfg)
+    out[field] = secret_box(svc.settings).seal(str(cfg[field]))
+    return out
 
 
 def _row(r: Any) -> dict[str, Any]:
@@ -55,8 +66,9 @@ def list_channels(request: Request) -> dict[str, Any]:
 
 @route("POST", "/notification-channels", "Create a notification channel", "Notifications", ChannelCreate, status=201, role="admin")
 def create_channel(request: Request, body: ChannelCreate) -> dict[str, Any]:
-    db = services(request).db
-    cfg = _validate(body.kind, body.config)
+    svc = services(request)
+    db = svc.db
+    cfg = _sealed(body.kind, _validate(body.kind, body.config), svc)
     if db.one("SELECT 1 FROM notification_channels WHERE name=?", (body.name,)):
         raise ApiError(409, "conflict", "a channel with this name already exists")
     if db.scalar("SELECT COUNT(*) FROM notification_channels") >= 20:
@@ -71,7 +83,8 @@ def create_channel(request: Request, body: ChannelCreate) -> dict[str, Any]:
 
 @route("PATCH", "/notification-channels/{id:int}", "Change a channel (a secret sent as ******** or omitted is kept)", "Notifications", ChannelPatch, role="admin")
 def patch_channel(request: Request, body: ChannelPatch) -> dict[str, Any]:
-    db = services(request).db
+    svc = services(request)
+    db = svc.db
     cid = int(request.path_params["id"])
     r = db.one("SELECT * FROM notification_channels WHERE id=?", (cid,))
     if r is None:
@@ -82,7 +95,7 @@ def patch_channel(request: Request, body: ChannelPatch) -> dict[str, Any]:
         f = SECRET_FIELDS.get(r["kind"])
         if f and new.get(f, MASK) == MASK:
             new[f] = cfg.get(f, "")
-        cfg = _validate(r["kind"], new)
+        cfg = _sealed(r["kind"], _validate(r["kind"], new), svc)
     if body.name and body.name != r["name"] and db.one("SELECT 1 FROM notification_channels WHERE name=?", (body.name,)):
         raise ApiError(409, "conflict", "a channel with this name already exists")
     db.execute("UPDATE notification_channels SET name=?, config=?, min_risk=?, enabled=?, updated_at=? WHERE id=?",

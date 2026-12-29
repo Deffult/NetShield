@@ -450,7 +450,9 @@ def test_scenario_detection_matches_ground_truth(scenario_dir: Path, name: str):
     got = {(f.entity, f.rule_id) for f in det.findings}
     expected = EXPECT[name]
     assert expected <= got, f"missed {expected - got}"
-    allowed_extra = {"NS-B001", "NS-R006"}  # baseline-anomaly corroboration of the same entity is expected
+    # Corroborating detectors of the same entity and behaviour: they may add a second view of a true positive,
+    # never a finding about a different entity (the check below still fails for that).
+    allowed_extra = {"NS-B001", "NS-R006", "NS-R012", "NS-R013", "NS-R014", "NS-R015", "NS-R016", "NS-R017", "NS-R018", "NS-R019"}
     unexpected = {(e, r) for e, r in got - expected if r not in allowed_extra or e not in {x[0] for x in expected}}
     assert not unexpected, f"false positives: {unexpected}"
     if not expected:

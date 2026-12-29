@@ -31,8 +31,10 @@ def test_system_endpoints_and_headers(server):
 
 def test_error_schema_is_consistent(server):
     for path in (f"{A}/incidents/9999", f"{A}/nope", f"{A}/flows?page_size=0", f"{A}/flows?sort=;drop"):
-        st, body, _ = server.get(path)
-        assert st in (404, 422) and set(body["error"]) == {"code", "message", "details"}
+        st, body, headers = server.get(path)
+        assert st in (404, 422) and set(body["error"]) == {"code", "message", "details", "request_id"}
+        # the body carries the same id as the header, so an error page can quote something an admin can grep
+        assert body["error"]["request_id"] == headers.get("x-request-id")
     st, body, _ = server.request("DELETE", f"{A}/health")
     assert st == 405 and "error" in body
 

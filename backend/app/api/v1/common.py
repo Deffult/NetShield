@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
+from ...core.observability import current_request_id
 
 log = logging.getLogger("netshield.api")
 
@@ -23,7 +24,18 @@ class ApiError(Exception):
 
 
 def error_body(code: str, message: str, details: Any = None) -> dict[str, Any]:
-    return {"error": {"code": code, "message": message, "details": details}}
+    """The error shape every failure returns.
+
+    The request id goes in the body as well as the response header: the header is gone once the page shows an error, and
+    the body is what the browser still has. Read from the contextvar here so every path - an ApiError, a 404, a rate
+    limit, the unhandled-500 handler - gets it without threading a parameter through every call site. Outside a request
+    there is no id, and the field is omitted rather than invented.
+    """
+    body: dict[str, Any] = {"error": {"code": code, "message": message, "details": details}}
+    rid = current_request_id()
+    if rid:
+        body["error"]["request_id"] = rid
+    return body
 
 
 def not_found(what: str) -> ApiError:
@@ -86,6 +98,37 @@ def authorize(request: Request, rd: RouteDef) -> None:
         request.state.user, request.state.token = None, None
         return
     token, via_cookie = request_token(request)
+    if token and not via_cookie:
+        from ...services import tokens as token_svc
+
+        tok = token_svc.resolve(svc.db, token)
+        if tok is not None:
+            owner = svc.db.one("SELECT id, username, role, must_change, enabled FROM users WHERE id=?", (tok["user_id"],))
+            if owner is None or not owner["enabled"]:
+                raise ApiError(401, "invalid_token", "this API token's owner no longer exists or is disabled")
+            role = token_svc.effective_role(owner["role"], tok["scopes"])
+            if role == "none":
+                raise ApiError(403, "forbidden", "this API token has no usable scope")
+            # a project-bound token may only touch its own project
+            if tok["project_id"] is not None:
+                candidates = []
+                if request.url.path.startswith("/api/v1/projects/"):
+                    first = request.url.path.split("/api/v1/projects/", 1)[1].split("/")[0]
+                    if first.isdigit():
+                        candidates.append(int(first))
+                q = request.query_params.get("project_id")
+                if q and q.isdigit():
+                    candidates.append(int(q))
+                if any(c != tok["project_id"] for c in candidates):
+                    raise ApiError(403, "forbidden", f"this API token is limited to project {tok['project_id']}")
+            need = rd.role or ("viewer" if rd.method == "GET" else "analyst")
+            if ROLE_RANK[role] < ROLE_RANK[need]:
+                raise ApiError(403, "forbidden", f"this API token is limited to the {role} role, but this action requires {need}")
+            request.state.user = User(owner["id"], owner["username"], role, False)
+            request.state.token = token
+            request.state.api_token_id = tok["id"]
+            CURRENT_ACTOR.set(f"{owner['username']} (token {tok['id']})")
+            return
     try:
         user = svc.auth.authenticate(token, via_cookie)
     except AuthError as e:

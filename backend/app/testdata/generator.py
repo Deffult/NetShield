@@ -197,12 +197,12 @@ class Builder:
         t += 0.01; c(FIN | ACK); t += rtt; s(FIN | ACK); t += rtt / 2; c(ACK)
         return t
 
-    def dns_lookup(self, ts: float, cn: int, qname: str, rcode: int = 0, resolver: str = RESOLVER_IP, rmac: str = RESOLVER_MAC) -> float:
+    def dns_lookup(self, ts: float, cn: int, qname: str, rcode: int = 0, resolver: str = RESOLVER_IP, rmac: str = RESOLVER_MAC, qtype: int = 1) -> float:
         cip, cmac = host_ip(cn), host_mac(cn)
         sp, tid = self.rng.randint(32768, 60999), self.rng.randint(1, 65535)
-        self.ip_pkt(ts, cmac, rmac, cip, resolver, 17, udp(sp, 53, dns_msg(tid, qname)))
+        self.ip_pkt(ts, cmac, rmac, cip, resolver, 17, udp(sp, 53, dns_msg(tid, qname, qtype=qtype)))
         ans = ext_ip(qname) if rcode == 0 else None
-        self.ip_pkt(ts + 0.012, rmac, cmac, resolver, cip, 17, udp(53, sp, dns_msg(tid, qname, response=True, rcode=rcode, answer_ip=ans)))
+        self.ip_pkt(ts + 0.012, rmac, cmac, resolver, cip, 17, udp(53, sp, dns_msg(tid, qname, qtype=qtype, response=True, rcode=rcode, answer_ip=ans)))
         return ts + 0.012
 
     def arp_exchange(self, ts: float, cn: int, who_ip: str, who_mac: str) -> None:
@@ -526,6 +526,17 @@ def s_benign_admin_work(seed: int) -> Scenario:
     return _fin("18_benign_admin_work", "Host .10 holds 5 long SSH sessions to one server; .12 uses SMB on two file servers.", b, {}, LAN + [20, 30, 31], 0)
 
 
+def s_cloud_metadata(seed: int) -> Scenario:
+    b = _base(seed)
+    t = T0 + 160
+    # a host asking the instance metadata service for the instance role's temporary credentials
+    for k in range(3):
+        b.tcp_session(t + 5 * k, 14, "169.254.169.254", 80, exchanges=2, req=140, resp=900,
+                      first_payload=b"GET /latest/meta-data/iam/security-credentials/ HTTP/1.1\r\nHost: 169.254.169.254\r\n\r\n")
+    return _fin("22_cloud_metadata", "Host .14 requests the cloud instance metadata credentials endpoint three times.",
+                b, {host_ip(14): ["NS-R022"]}, LAN, T0 + 160)
+
+
 SCENARIOS: dict[str, Callable[[int], Scenario]] = {
     "01_normal_browsing": s_normal, "02_port_scan": s_port_scan, "03_host_scan": s_host_scan, "04_dns_anomaly": s_dns_anomaly,
     "05_beacon": s_beacon, "06_arp_spoof": s_arp_spoof, "07_traffic_volume": s_traffic_volume, "08_benign_periodic": s_benign_periodic,
@@ -533,7 +544,7 @@ SCENARIOS: dict[str, Callable[[int], Scenario]] = {
     "11_exfiltration": s_exfiltration, "12_brute_force": s_brute_force, "13_lateral_movement": s_lateral_movement, "14_slow_scan": s_slow_scan,
     "15_arp_attacker_first": s_arp_attacker_first, "16_ioc_contact": s_ioc_contact, "17_benign_symmetric_transfer": s_benign_symmetric_transfer,
     "18_benign_admin_work": s_benign_admin_work,
-    "19_tls_fingerprints": s_tls_fingerprints, "20_benign_tls_shared": s_tls_benign_shared, "21_tls_sni_ioc": s_tls_sni_ioc,
+    "19_tls_fingerprints": s_tls_fingerprints, "20_benign_tls_shared": s_tls_benign_shared, "21_tls_sni_ioc": s_tls_sni_ioc, "22_cloud_metadata": s_cloud_metadata,
 }
 
 

@@ -10,6 +10,8 @@ from ..processing.normalizer import Packet, ip_scope
 MAX_DNS_EVENTS = 500_000
 MAX_ARP_EVENTS = 200_000
 MAX_TLS_EVENTS = 300_000
+MAX_ICMP_EVENTS = 200_000
+MAX_DHCP_EVENTS = 200_000
 
 
 @dataclass(slots=True)
@@ -46,6 +48,47 @@ class ArpEvent:
     eth_dst: str | None
 
 
+@dataclass(slots=True)
+class IcmpEvent:
+    """One ICMP/ICMPv6 packet, as much as the capture can tell us without keeping the payload.
+
+    ``payload_len`` is DERIVED from the frame length: Ethernet (14) plus IPv4 (20) or IPv6 (40) plus ICMP (8) are
+    subtracted. A capture with VLAN tags, options or a different link type shifts it by a few bytes, so it is a size
+    estimate for spotting a channel that carries far more than a ping - not a measurement of the payload itself.
+    """
+
+    ts: float
+    src: str
+    dst: str
+    icmp_type: int
+    payload_len: int
+
+
+@dataclass(slots=True)
+class DhcpEvent:
+    """One DHCP message, as much as the capture can tell us without keeping the payload.
+
+    ``chaddr`` is the client hardware address the message claims, not a verified identity: a spoofed request can carry
+    any MAC, which is exactly what a starvation attempt does. ``server_id`` is DHCP option 54, present on OFFER and ACK
+    from a server and often on a REQUEST from a client saying which offer it accepted.
+    """
+
+    ts: float
+    src: str
+    dst: str
+    sport: int
+    dport: int
+    op: int  # 1 BOOTREQUEST, 2 BOOTREPLY
+    xid: int
+    msg_type: int
+    msg_type_name: str
+    server_id: str | None
+    chaddr: str
+    requested_ip: str | None
+    yiaddr: str
+    eth_src: str | None = None  # the frame's source MAC when the capture carried one; harder to spoof than chaddr
+
+
 @dataclass
 class DeviceInfo:
     ip: str
@@ -58,11 +101,29 @@ class DeviceInfo:
     bytes_in: int = 0
 
 
+# What a source can carry. A packet capture carries all of it; a log-only source (Suricata EVE flows, Zeek conn.log)
+# carries flows and nothing else. A rule declares what it reads in ``Rule.needs`` and is not evaluated - with the reason
+# recorded - when the source does not carry it, rather than evaluating on empty data and emitting a finding that looks
+# complete. This is the same idea as the dry run's ``context_limit``.
+CAPABILITIES: tuple[str, ...] = ("flows", "packets", "payload", "dns", "tls_hello", "arp", "dhcp")
+
+
 class AnalysisContext:
-    def __init__(self, window_seconds: int = 10, bucket_seconds: int = 5):
+    def __init__(self, window_seconds: int = 10, bucket_seconds: int = 5, max_retained_flows: int = 200_000):
         self.window = window_seconds
         self.bucket = bucket_seconds
         self.flows: list[Flow] = []
+        # Retention bound. Every finished flow used to be kept until the analysis ended, so memory grew with the number
+        # of connections in the capture; a long capture is unbounded work. Past this many, the oldest flows are folded
+        # into the aggregate below instead of being held. Nothing is discarded silently: the counts and the time range
+        # are reported on the capture, and detection marks the rules it ran as partially checked.
+        self.max_retained_flows = max(1, int(max_retained_flows))
+        self.flows_dropped_by_retention = 0
+        self.dropped_packets = 0
+        self.dropped_bytes = 0
+        self.dropped_first_ts: float | None = None
+        self.dropped_last_ts: float | None = None
+        self.dropped_by_src: dict[str, list[int]] = {}  # src_ip -> [flows, packets, bytes]
         self.dns: list[DnsEvent] = []
         self.arp: list[ArpEvent] = []
         self.devices: dict[str, DeviceInfo] = {}
@@ -82,10 +143,18 @@ class AnalysisContext:
         self.ioc_domains: dict[str, str] = {}
         # alerts imported from other detectors (Suricata, Zeek) for this capture; filled by the analysis service
         self.external_alerts: list[dict[str, object]] = []
+        self.icmp: list[IcmpEvent] = []  # ICMP/ICMPv6 packets, payload size derived (capped)
+        self.icmp_dropped = 0
         self.tls_hellos: list[TlsHello] = []  # parsed TLS ClientHellos (capped)
         self.tls_dropped = 0
         self.dns_dropped = 0
+        self.dhcp: list[DhcpEvent] = []
+        self.dhcp_dropped = 0
         self.arp_dropped = 0
+        # what this source actually carries: everything by default (a packet capture), narrowed by a log-only import
+        self.capabilities: set[str] = set(CAPABILITIES)
+        # where the flows came from: 'pcap'/'live' means we observed them, 'suricata'/'zeek' means a sensor recorded them
+        self.flow_origin: str = "pcap"
 
     # ------------------------------------------------------------------
     def add_packet(self, p: Packet) -> None:
@@ -123,11 +192,25 @@ class AnalysisContext:
                 self.dns.append(DnsEvent(ts, p.src_ip, p.dst_ip, dd["qname"], dd["qtype"], dd["qr"], dd["rcode"]))
             else:
                 self.dns_dropped += 1
+        if p.dhcp is not None and p.src_ip and p.dst_ip:
+            if len(self.dhcp) < MAX_DHCP_EVENTS:
+                d = p.dhcp
+                self.dhcp.append(DhcpEvent(ts, p.src_ip, p.dst_ip, p.src_port or 0, p.dst_port or 0, d["op"], d["xid"],
+                                           int(d["msg_type"]), d["msg_type_name"], d["server_id"], d["chaddr"],
+                                           d["requested_ip"], d["yiaddr"], p.src_mac))
+            else:
+                self.dhcp_dropped += 1
         if p.tls is not None and p.src_ip and p.dst_ip:
             if len(self.tls_hellos) < MAX_TLS_EVENTS:
                 self.tls_hellos.append(TlsHello(ts, p.src_ip, p.dst_ip, p.dst_port or 0, p.tls["ja3"], p.tls["sni"], p.tls["version"]))
             else:
                 self.tls_dropped += 1
+        if p.proto in ("ICMP", "ICMPv6") and p.src_ip and p.dst_ip and p.icmp_type is not None:
+            overhead = 14 + (40 if p.ip_version == 6 else 20) + 8
+            if len(self.icmp) < MAX_ICMP_EVENTS:
+                self.icmp.append(IcmpEvent(ts, p.src_ip, p.dst_ip, int(p.icmp_type), max(0, p.length - overhead)))
+            else:
+                self.icmp_dropped += 1
         if p.arp is not None:
             if len(self.arp) < MAX_ARP_EVENTS:
                 a = p.arp
@@ -148,7 +231,52 @@ class AnalysisContext:
         return d
 
     def add_flow(self, f: Flow) -> None:
+        """Retain a finished flow, keeping memory bounded.
+
+        Past ``max_retained_flows`` the oldest tenth (by last_seen) is folded into ``dropped_*``: the aggregate keeps the
+        packet and byte totals and a per-source count, which is what most rules ask of a flow ("how much did this host
+        send"), while the individual flow rows are released. The policy is deliberately "oldest first": a long capture
+        keeps its recent activity in full detail, and what is lost is per-flow detail at the start, which the capture's
+        retention report states plainly rather than leaving the result looking complete.
+        """
+        if len(self.flows) >= self.max_retained_flows:
+            self.flows.sort(key=lambda x: x.last_seen)
+            for old in self.flows[: max(1, self.max_retained_flows // 10)]:
+                self._fold_away(old)
+            del self.flows[: max(1, self.max_retained_flows // 10)]
         self.flows.append(f)
+
+    def _fold_away(self, f: Flow) -> None:
+        pkts, nbytes = f.packets_fwd + f.packets_rev, f.bytes_fwd + f.bytes_rev
+        self.flows_dropped_by_retention += 1
+        self.dropped_packets += pkts
+        self.dropped_bytes += nbytes
+        self.dropped_first_ts = f.first_seen if self.dropped_first_ts is None else min(self.dropped_first_ts, f.first_seen)
+        self.dropped_last_ts = f.last_seen if self.dropped_last_ts is None else max(self.dropped_last_ts, f.last_seen)
+        e = self.dropped_by_src.setdefault(f.src_ip or "?", [0, 0, 0])
+        e[0] += 1
+        e[1] += pkts
+        e[2] += nbytes
+        if len(self.dropped_by_src) > 2000:  # the aggregate is bounded too, or it becomes the leak it was meant to fix
+            for ip in sorted(self.dropped_by_src, key=lambda k: -self.dropped_by_src[k][1])[1000:]:
+                del self.dropped_by_src[ip]
+
+    def retention(self) -> dict[str, object]:
+        """What this analysis kept and what it folded away. Empty when nothing was dropped."""
+        if not self.flows_dropped_by_retention:
+            return {}
+        top = sorted(self.dropped_by_src.items(), key=lambda kv: -kv[1][1])[:10]
+        return {
+            "limit": self.max_retained_flows,
+            "retained_flows": len(self.flows),
+            "dropped_flows": self.flows_dropped_by_retention,
+            "dropped_packets": self.dropped_packets,
+            "dropped_bytes": self.dropped_bytes,
+            "dropped_from_ts": self.dropped_first_ts,
+            "dropped_to_ts": self.dropped_last_ts,
+            "top_dropped_sources": [{"src_ip": ip, "flows": v[0], "packets": v[1], "bytes": v[2]} for ip, v in top],
+            "policy": "oldest tenth by last_seen, folded into per-source totals; per-flow detail before dropped_to_ts is not available",
+        }
 
     def finalize(self) -> None:
         self.flows.sort(key=lambda f: f.first_seen)

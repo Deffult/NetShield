@@ -27,3 +27,4 @@ data/reports/
 # Private keys and certificates
 *.key
 *.pem
+data/scenarios/

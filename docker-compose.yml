@@ -26,7 +26,11 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8080:80"          # localhost by default; for company-wide access put TLS in front (docs/SECURITY.md) before widening this
+      - "127.0.0.1:8080:8080"        # localhost by default; for company-wide access put TLS in front (docs/SECURITY.md) before widening this
+    read_only: true
+    tmpfs: [/tmp, /var/cache/nginx, /var/run]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 volumes:
   netshield-data:

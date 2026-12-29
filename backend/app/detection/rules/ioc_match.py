@@ -21,6 +21,13 @@ def domain_match(qname: str, iocs: dict[str, str]) -> str | None:
 
 class IocMatch(Rule):
     id = "NS-R010"
+    # Not a hard requirement: IP indicators still match from flow records. The softer declarations say on every finding
+    # what this source could not be checked for, so a flow-only import does not read as "no domain indicators found".
+    partial_without = {
+        "dns": "domain indicators were not checked: this source carries no DNS events",
+        "tls_hello": "SNI indicators were not checked: this source carries no TLS ClientHellos",
+    }
+
     name = "Known indicator (IOC) match"
     description = "An internal host contacted an IP address / network, or resolved a domain, that is on the indicator list kept in Threat Detection > Indicators."
     category = "Threat-intelligence match"

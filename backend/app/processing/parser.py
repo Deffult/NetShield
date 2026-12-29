@@ -13,7 +13,7 @@ from typing import Iterable, Iterator
 
 from .normalizer import Packet, ip_to_str, mac_str
 from .pcapio import RawPacket
-from .protocol_metadata import parse_dns
+from .protocol_metadata import parse_dhcp, parse_dns
 from .tls import parse_client_hello
 
 LINKTYPE_NULL = 0
@@ -217,6 +217,10 @@ def _parse_l4(pkt: Packet, proto: int, p: bytes) -> tuple[Packet | None, str | N
             pkt.dns = parse_dns(p[8:])
             if pkt.dns is None:
                 pkt.warnings.append("dns_unparseable")
+        elif 67 in (pkt.src_port, pkt.dst_port) or 68 in (pkt.src_port, pkt.dst_port):
+            pkt.dhcp = parse_dhcp(p[8:])
+            if pkt.dhcp is None:
+                pkt.warnings.append("dhcp_unparseable")
     elif proto == 1:
         pkt.proto = "ICMP"
         if len(p) >= 2:

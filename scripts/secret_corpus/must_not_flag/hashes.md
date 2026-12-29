@@ -1,0 +1,4 @@
+# hashes and digests are not credentials
+sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+commit: 4a1f9c2e7d3b6a5f8c9d0e1f2a3b4c5d6e7f8a9b
+git blob: 0123456789abcdef0123456789abcdef01234567

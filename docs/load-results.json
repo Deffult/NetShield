@@ -1,0 +1,53 @@
+{
+  "measured_at": "2026-12-28T00:19:01Z",
+  "machine": {
+    "platform": "Linux-7.3.4-x86_64-with-glibc2.35",
+    "processor": "x86_64",
+    "cpu_count": 1,
+    "python": "3.10.12",
+    "sqlite": "3.37.2"
+  },
+  "method": {
+    "server": "uvicorn, one process, in-process on 127.0.0.1, auth off, temporary SQLite database",
+    "reads": "600 requests per endpoint over 16 threads after one warm request",
+    "analysis": "10 sequential uploads of data/scenarios/02_port_scan.pcap, 1 queue worker(s), each job waited to completion",
+    "rate_limit_read": 100000,
+    "caveat": "one machine, one server process, one client process: this is latency and per-job cost at this concurrency, not a saturation test and not a statement about any other hardware"
+  },
+  "reads": {
+    "findings": {
+      "requests": 600,
+      "concurrency": 16,
+      "mean_ms": 14.3,
+      "p50_ms": 14.0,
+      "p95_ms": 17.4,
+      "p99_ms": 28.8,
+      "requests_per_second": 1099.0
+    },
+    "incidents": {
+      "requests": 600,
+      "concurrency": 16,
+      "mean_ms": 10.5,
+      "p50_ms": 10.4,
+      "p95_ms": 12.3,
+      "p99_ms": 17.0,
+      "requests_per_second": 1497.5
+    }
+  },
+  "analysis": {
+    "capture": "02_port_scan.pcap",
+    "capture_bytes": 1624966,
+    "jobs": 10,
+    "wall_seconds": 4.07,
+    "jobs_per_minute": 147.5,
+    "job_mean_seconds": 0.21,
+    "job_p95_seconds": 0.482
+  },
+  "large_capture": {
+    "capture": "large_mixed_x20.pcap",
+    "capture_bytes": 63724984,
+    "status": "completed",
+    "seconds": 5.04,
+    "packets": 252140
+  }
+}

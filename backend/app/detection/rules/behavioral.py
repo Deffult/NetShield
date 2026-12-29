@@ -20,6 +20,10 @@ class BehavioralDeviation(Rule):
         "z_threshold": 6.0, "min_windows": 12, "trim_z": 4.0,
         "min_abs_unique_dsts": 15, "min_abs_unique_ports": 20, "min_abs_conn_count": 25, "min_abs_dns_queries": 25,
     }
+    # On a host that is scanning, the deviation and the scan are one event: the scan is the explanation, and reporting
+    # both inflates the incident with a second finding that says the same thing in a weaker way.
+    excludes = ("NS-R001", "NS-R002")
+    dependency_note = "a baseline deviation on a host that is scanning is explained by the scan finding"
     limitations = "Devices with fewer than min_windows reference windows are cold-start and never flagged. Volume-only deviations (bytes/packets) are shown as context but do not create findings by themselves, because single large transfers are common and benign. A device that is already misbehaving when first observed contaminates its own baseline. Baselines are heuristic summaries, not models of 'normal'."
 
     def evaluate(self, ctx: AnalysisContext, params: dict[str, Any]) -> list[Finding]:

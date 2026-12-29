@@ -37,6 +37,9 @@ The full, per-test record with 89 UI screenshots is in [TEST_REPORT.md](TEST_REP
 Notes on method:
 
 - **No mocks** for the server: tests start a real uvicorn instance on a free port with a temporary data directory (`tests/conftest.py`). The one injected failure is an HTTP 500 for the error-state UI test.
+- The **detection regression corpus** (`corpus/manifest.json`, run by `backend/tests/test_corpus.py` and as its own CI step)
+  pins small generated captures against the findings they must produce, with a `why` per capture and a pinned SHA-256
+  of the bytes. It fails when a rule goes blind or becomes noisy; see [CORPUS](CORPUS.md).
 - Several tests were **mutation-checked** (temporarily breaking the code, confirming the test fails, then restoring): HTML escaping in reports, upload magic-byte validation, note rendering via `innerHTML`, a parser flow-state rule.
 - Live-capture tests that need raw sockets are skipped, with a reason, where `AF_PACKET` is unavailable. They ran (not skipped) in the development sandbox, which runs as root.
 - The browser tests are skipped if Chromium cannot launch. They poll from Python because the app's strict CSP correctly blocks Playwright's string-evaluating `wait_for_function`.

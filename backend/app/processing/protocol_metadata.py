@@ -41,6 +41,68 @@ def parse_dns(data: bytes) -> dict[str, Any] | None:
     return {"id": tid, "qr": qr, "rcode": rcode, "qname": name.lower(), "qtype": qtype, "qd": qd, "an": an}
 
 
+DHCP_MAGIC = b"\x63\x82\x53\x63"
+DHCP_MESSAGE_TYPES = {1: "DISCOVER", 2: "OFFER", 3: "REQUEST", 4: "DECLINE", 5: "ACK", 6: "NAK", 7: "RELEASE", 8: "INFORM"}
+
+
+def parse_dhcp(data: bytes) -> dict[str, Any] | None:
+    """Parse the BOOTP/DHCP fixed header and the options NetShield's rules need.
+
+    Returns None when the payload is not plausibly DHCP: too short for the fixed header, no magic cookie, an op that is
+    neither BOOTREQUEST (1) nor BOOTREPLY (2), or no message-type option. Everything here is defensive - every read is
+    bounds-checked, a truncated option ends the parse instead of raising, and the option walk is bounded by the payload
+    length, so a malformed or hostile packet produces None or a partial result and never an exception.
+
+    ``chaddr`` is the client hardware address as written in the fixed header (the first 6 bytes, an Ethernet MAC for
+    htype 1). It is what the client claims, not a verified identity: a spoofed request can carry any MAC.
+    """
+    if len(data) < 240 or data[236:240] != DHCP_MAGIC:
+        return None
+    op = data[0]
+    if op not in (1, 2):
+        return None
+    out: dict[str, Any] = {
+        "op": op,
+        "htype": data[1],
+        "xid": struct.unpack("!I", data[4:8])[0],
+        "ciaddr": ".".join(str(b) for b in data[12:16]),
+        "yiaddr": ".".join(str(b) for b in data[16:20]),
+        "chaddr": ":".join(f"{b:02x}" for b in data[28:34]),
+        "msg_type": None,
+        "msg_type_name": None,
+        "server_id": None,
+        "requested_ip": None,
+        "lease_time": None,
+    }
+    i = 240
+    while i < len(data):
+        code = data[i]
+        if code == 255:  # end
+            break
+        if code == 0:  # pad
+            i += 1
+            continue
+        if i + 1 >= len(data):
+            break
+        ln = data[i + 1]
+        val = data[i + 2 : i + 2 + ln]
+        if len(val) != ln:  # truncated option: stop, keep what was parsed
+            break
+        if code == 53 and ln == 1:
+            out["msg_type"] = val[0]
+        elif code == 54 and ln == 4:
+            out["server_id"] = ".".join(str(b) for b in val)
+        elif code == 50 and ln == 4:
+            out["requested_ip"] = ".".join(str(b) for b in val)
+        elif code == 51 and ln == 4:
+            out["lease_time"] = struct.unpack("!I", val)[0]
+        i += 2 + ln
+    if out["msg_type"] is None:
+        return None
+    out["msg_type_name"] = DHCP_MESSAGE_TYPES.get(out["msg_type"], f"type-{out['msg_type']}")
+    return out
+
+
 def _read_name(data: bytes, off: int) -> tuple[str | None, int]:
     labels: list[str] = []
     jumped = False

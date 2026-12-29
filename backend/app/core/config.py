@@ -26,6 +26,12 @@ class Settings:
     max_upload_bytes: int = field(default_factory=lambda: _env_int("NETSHIELD_MAX_UPLOAD_MB", 100) * 1024 * 1024)
     max_packets_per_job: int = field(default_factory=lambda: _env_int("NETSHIELD_MAX_PACKETS", 2_000_000))
     max_active_flows: int = field(default_factory=lambda: _env_int("NETSHIELD_MAX_ACTIVE_FLOWS", 200_000))
+    # How many finished flows one analysis keeps in memory to reason over. Beyond this the oldest are folded into a
+    # per-source aggregate (see AnalysisContext.add_flow) and the capture records what was dropped.
+    max_retained_flows: int = field(default_factory=lambda: _env_int("NETSHIELD_MAX_RETAINED_FLOWS", 200_000))
+    # Wall-clock budget one detection rule may take on a capture before it is flagged. A measurement on this host for
+    # this capture, not a benchmark: it exists to surface a rule that is orders of magnitude out of line.
+    rule_budget_ms: int = field(default_factory=lambda: _env_int("NETSHIELD_RULE_BUDGET_MS", 2000))
     flow_idle_timeout: int = field(default_factory=lambda: _env_int("NETSHIELD_FLOW_IDLE_TIMEOUT", 120))
     flow_active_timeout: int = field(default_factory=lambda: _env_int("NETSHIELD_FLOW_ACTIVE_TIMEOUT", 1800))
     workers: int = field(default_factory=lambda: _env_int("NETSHIELD_WORKERS", 2))
@@ -40,6 +46,13 @@ class Settings:
     live_max_bytes: int = field(default_factory=lambda: _env_int("NETSHIELD_LIVE_MAX_MB", 50) * 1024 * 1024)
     auth_enabled: bool = field(default_factory=lambda: os.environ.get("NETSHIELD_AUTH", "on").lower() not in ("off", "0", "false", "no"))
     session_hours: int = field(default_factory=lambda: _env_int("NETSHIELD_SESSION_HOURS", 12))
+    metrics_public: bool = field(default_factory=lambda: os.environ.get("NETSHIELD_METRICS_PUBLIC", "off").lower() in ("on", "1", "true", "yes"))
+    log_format: str = field(default_factory=lambda: os.environ.get("NETSHIELD_LOG_FORMAT", "json"))
+    worker_enabled: bool = field(default_factory=lambda: os.environ.get("NETSHIELD_WORKER", "on").lower() not in ("off", "0", "false", "no"))
+    worker_count: int = field(default_factory=lambda: _env_int("NETSHIELD_WORKER_COUNT", 1))
+    queue_max: int = field(default_factory=lambda: _env_int("NETSHIELD_QUEUE_MAX", 100))
+    rate_limit_read: int = field(default_factory=lambda: _env_int("NETSHIELD_RATE_LIMIT_READ", 600))    # per caller per minute; 0 disables
+    rate_limit_write: int = field(default_factory=lambda: _env_int("NETSHIELD_RATE_LIMIT_WRITE", 120))  # per caller per minute; 0 disables
     cookie_secure: bool = field(default_factory=lambda: os.environ.get("NETSHIELD_COOKIE_SECURE", "off").lower() in ("on", "1", "true", "yes"))
     allow_insecure_bind: bool = field(default_factory=lambda: os.environ.get("NETSHIELD_ALLOW_INSECURE_BIND", "off").lower() in ("on", "1", "true", "yes"))
     trust_proxy: bool = field(default_factory=lambda: os.environ.get("NETSHIELD_TRUST_PROXY", "off").lower() in ("on", "1", "true", "yes"))  # only behind a proxy that appends the real client address to X-Forwarded-For
@@ -72,6 +85,69 @@ class Settings:
         except (ssl.SSLError, OSError) as exc:
             return f"TLS certificate/key rejected: {exc}"
         return None
+
+
+    # ---------------------------------------------------------------- start-up validation
+    LOOPBACK = ("127.0.0.1", "::1", "localhost")
+    LOG_FORMATS = ("json", "text")
+
+    def problems(self) -> list[str]:
+        """Every reason this configuration must not start, in one list.
+
+        One list rather than one exception: an operator fixing a configuration should see all of it, not discover the
+        next problem after another restart. Each entry says what is wrong and what to do about it.
+        """
+        out: list[str] = []
+        if not self.auth_enabled and self.host not in self.LOOPBACK and not self.allow_insecure_bind:
+            out.append(f"authentication is off (NETSHIELD_AUTH=off) but the server would listen on {self.host!r}. "
+                       "Bind to 127.0.0.1, turn authentication on, or set NETSHIELD_ALLOW_INSECURE_BIND=on if you "
+                       "accept the risk.")
+        tls = self.tls_problem()
+        if tls:
+            out.append(tls)
+        if self.metrics_public and self.host not in self.LOOPBACK and not self.allow_insecure_bind:
+            out.append(f"NETSHIELD_METRICS_PUBLIC=on publishes the metrics endpoint without authentication on "
+                       f"{self.host!r}. Leave it off, bind to 127.0.0.1, or set NETSHIELD_ALLOW_INSECURE_BIND=on.")
+        if not 1 <= int(self.port) <= 65535:
+            out.append(f"NETSHIELD_PORT must be between 1 and 65535, got {self.port}")
+        if not 1 <= int(self.session_hours) <= 720:
+            out.append(f"NETSHIELD_SESSION_HOURS must be between 1 and 720, got {self.session_hours}")
+        if not self.log_format or self.log_format.lower() not in self.LOG_FORMATS:
+            out.append(f"NETSHIELD_LOG_FORMAT must be one of {', '.join(self.LOG_FORMATS)}, got {self.log_format!r}")
+        for name, value in (("NETSHIELD_MAX_UPLOAD_MB", self.max_upload_bytes), ("NETSHIELD_MAX_PACKETS", self.max_packets_per_job),
+                            ("NETSHIELD_MAX_ACTIVE_FLOWS", self.max_active_flows), ("NETSHIELD_WORKERS", self.workers),
+                            ("NETSHIELD_MAX_RETAINED_FLOWS", self.max_retained_flows),
+                            ("NETSHIELD_WORKER_COUNT", self.worker_count), ("NETSHIELD_QUEUE_MAX", self.queue_max),
+                            ("NETSHIELD_RATE_LIMIT_READ", self.rate_limit_read),
+                            ("NETSHIELD_RATE_LIMIT_WRITE", self.rate_limit_write),
+                            ("NETSHIELD_LIVE_MAX_SECONDS", self.live_max_seconds),
+                            ("NETSHIELD_LIVE_MAX_PACKETS", self.live_max_packets),
+                            ("NETSHIELD_LIVE_MAX_MB", self.live_max_bytes)):
+            if int(value) < 0:
+                out.append(f"{name} cannot be negative, got {value}")
+        if int(self.max_upload_bytes) == 0:
+            out.append("NETSHIELD_MAX_UPLOAD_MB must be at least 1: an upload limit of zero refuses every upload")
+        if int(self.queue_max) < 1:
+            out.append(f"NETSHIELD_QUEUE_MAX must be at least 1, got {self.queue_max}")
+        if int(self.worker_count) < 1:
+            out.append(f"NETSHIELD_WORKER_COUNT must be at least 1, got {self.worker_count}")
+        if not str(self.data_dir):
+            out.append("NETSHIELD_DATA_DIR must name a directory")
+        return out
+
+    def warnings(self) -> list[str]:
+        """Configuration that is allowed but worth saying out loud at start-up."""
+        out: list[str] = []
+        if self.host not in self.LOOPBACK and not self.tls_enabled:
+            out.append(f"serving plain HTTP on {self.host}: passwords and session cookies cross the network in clear "
+                       "text. Set NETSHIELD_TLS_CERT and NETSHIELD_TLS_KEY, or put a TLS proxy in front.")
+        if self.host not in self.LOOPBACK and not self.secure_cookies:
+            out.append("the session cookie is not marked Secure and the server is reachable from the network: a "
+                       "downgrade to plain HTTP would send it in the clear. Set NETSHIELD_COOKIE_SECURE=on if a proxy "
+                       "terminates TLS.")
+        if not self.auth_enabled:
+            out.append("authentication is off: this is a single-user local mode and every request is the administrator.")
+        return out
 
     @property
     def db_path(self) -> Path:

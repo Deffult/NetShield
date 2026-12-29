@@ -148,5 +148,13 @@ class FlowTable:
         for k in list(self._flows):
             self._expire(k)
 
+    def pending(self) -> list[Flow]:
+        """The flows still open, without closing them.
+
+        A capture analysed in passes needs this: closing every open flow at the end of a pass would report one flow as
+        two (and a long scan as two shorter ones) whenever it straddles the boundary. The caller reports these as they
+        stand and hands the same objects to the next pass, which keeps accumulating on them."""
+        return list(self._flows.values())
+
     def __len__(self) -> int:
         return len(self._flows)

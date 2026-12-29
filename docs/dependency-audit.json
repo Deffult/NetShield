@@ -1,0 +1,59 @@
+{
+  "covers": "the dependencies pinned in backend/requirements.txt and backend/requirements-dev.txt",
+  "does_not_cover": "transitive dependencies: they are resolved at install time and are not pinned",
+  "packages": {
+    "cryptography": {
+      "checked": true,
+      "version": "51.0.1",
+      "vulnerabilities": []
+    },
+    "lxml": {
+      "checked": true,
+      "version": "6.2.1",
+      "vulnerabilities": []
+    },
+    "playwright": {
+      "checked": true,
+      "version": "1.56.0",
+      "vulnerabilities": []
+    },
+    "pydantic": {
+      "checked": true,
+      "version": "2.13.5",
+      "vulnerabilities": []
+    },
+    "pytest": {
+      "checked": true,
+      "version": "9.1.1",
+      "vulnerabilities": []
+    },
+    "pytest-asyncio": {
+      "checked": true,
+      "version": "1.2.0",
+      "vulnerabilities": []
+    },
+    "python-multipart": {
+      "checked": true,
+      "version": "0.0.32",
+      "vulnerabilities": []
+    },
+    "ruff": {
+      "checked": true,
+      "version": "0.14.3",
+      "vulnerabilities": []
+    },
+    "starlette": {
+      "checked": true,
+      "version": "1.7.0",
+      "vulnerabilities": []
+    },
+    "uvicorn": {
+      "checked": true,
+      "version": "0.54.0",
+      "vulnerabilities": []
+    }
+  },
+  "recorded_at": "2026-12-28T10:00:51Z",
+  "source": "OSV (api.osv.dev), PyPI ecosystem, queried per pinned version",
+  "tool": "scripts/check_dependencies.py"
+}
