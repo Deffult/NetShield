@@ -59,8 +59,10 @@ The Dockerfiles and Compose file were **built and started by the repository owne
 
 ## Tooling not used
 
-FastAPI, SQLAlchemy, Scapy, React, Vite, TypeScript, Cytoscape.js, Recharts, ESLint and Prettier were not available and could not be installed in the build environment, so equivalents were written or substituted (see ARCHITECTURE.md). Ruff is pinned in `backend/requirements-dev.txt` and runs in CI; no ESLint or Prettier linting is run, and `node --check` covers the frontend's syntax. `make typecheck` runs mypy, which the pinned development dependencies do not include; run against this commit with
-mypy 2.5.0 it reports **80 errors in 24 files** (171 files checked), so it is not a CI gate. `package-lock.json` exists but the frontend has no dependencies.
+FastAPI, SQLAlchemy, Scapy, React, Vite, TypeScript, Cytoscape.js, Recharts, ESLint and Prettier were not available and could not be installed in the build environment, so equivalents were written or substituted (see ARCHITECTURE.md). Ruff and mypy 2.5.0 are both pinned in `backend/requirements-dev.txt` and both run in CI, as separate gates before the
+test suite. mypy reports no issues across 171 source files; the earlier state of this build was 80 errors in 24 files,
+which is why the gate exists. No ESLint or Prettier linting is run, and `node --check` covers the frontend's syntax.
+`package-lock.json` exists but the frontend has no dependencies.
 
 ## Limits of the additions made in this build
 
