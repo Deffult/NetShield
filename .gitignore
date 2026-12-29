@@ -27,4 +27,6 @@ data/reports/
 # Private keys and certificates
 *.key
 *.pem
+# The secret scanner's own corpus needs this one PEM fixture to exist in the repository.
+!scripts/secret_corpus/must_catch/key.pem
 data/scenarios/

@@ -29,12 +29,17 @@
     },
     "pytest-asyncio": {
       "checked": true,
-      "version": "1.2.0",
+      "version": "1.5.0",
       "vulnerabilities": []
     },
     "python-multipart": {
       "checked": true,
       "version": "0.0.32",
+      "vulnerabilities": []
+    },
+    "pyyaml": {
+      "checked": true,
+      "version": "6.0.5",
       "vulnerabilities": []
     },
     "ruff": {
@@ -51,9 +56,14 @@
       "checked": true,
       "version": "0.54.0",
       "vulnerabilities": []
+    },
+    "wheel": {
+      "checked": true,
+      "version": "0.48.0",
+      "vulnerabilities": []
     }
   },
-  "recorded_at": "2026-12-28T10:00:51Z",
+  "recorded_at": "2026-12-29T12:12:11Z",
   "source": "OSV (api.osv.dev), PyPI ecosystem, queried per pinned version",
   "tool": "scripts/check_dependencies.py"
 }

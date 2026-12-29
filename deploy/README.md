@@ -127,7 +127,19 @@ client. The application reads only the last entry of that header, which is the o
 Set `NETSHIELD_COOKIE_SECURE=on` and `NETSHIELD_TRUST_PROXY=on` on the backend when one of these is in front of it. The
 second is only safe while the backend is not published directly - the Compose file does not publish it.
 
-**None of these was loaded by a real server here**: there is no nginx, Caddy or Traefik binary in this environment. What
+**Caddy was run for real on 2026-12-29** (Caddy v2.11.9, unprivileged uid 1000; the app on 127.0.0.1:8000 behind it on
+:8443, with a certificate from `scripts/make_self_signed_cert.sh`). Proven by `curl` through it: `caddy validate` accepts
+the file; TLS completes with HTTP/2 negotiated and the certificate verified against that file; `/api/v1/health` and `/`
+return 200 with `Strict-Transport-Security: max-age=31536000; includeSubDomains`, `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, the application's CSP, no `Server` header and `Via: 1.1 Caddy`;
+a 120 MB POST is refused with 413 by `request_body max_size 110MB`; and a forged `X-Forwarded-For` is replaced by
+Caddy's own entry, so the application's per-address login throttle keys on the address Caddy appended (25 bad logins
+through the proxy throttle it and a different forged value is still throttled, while the same forged value sent straight
+to the app with `NETSHIELD_TRUST_PROXY=on` is honoured). Two claims remain **unproven here**: the plain-HTTP redirect,
+because the automatic redirect listener has to bind :80 and uid 1000 cannot (`ip_unprivileged_port_start=1024`), which is
+why the test config added `auto_https disable_redirects`; and TLS with a publicly trusted certificate, since only a
+self-signed one can be generated here. **nginx and Traefik were not loaded**: neither binary exists in this environment.
+What
 `backend/tests/test_reverse_proxy_assets.py` does check is the safety properties above, plus that every example says it
 was not run and names its own validation command. Finish them on a machine that has the binary:
 

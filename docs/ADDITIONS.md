@@ -5,11 +5,16 @@ that proves it. Test files are under `backend/tests/` unless the path says other
 
 Two notes before the list, because they decide how much the rest is worth:
 
-- **Everything here runs.** The suite at this commit collects 1083 tests across seven run groups (six backend groups plus
-  three browser files), of which 1080 pass and 3 skip. Nothing in this list is a placeholder page or an invented number.
+- **Everything here runs.** The suite at this commit collects 1083 tests across 114 files: 112 backend files plus the two
+  Playwright browser files (`test_frontend_e2e.py`, `test_frontend_auth_e2e.py`), both of which ran against a real
+  Chromium. A full run on 2026-12-29 gave 1079 passed, 1 failed, 3 skipped, 0 errors, with `cd backend && python -m
+  pytest -q -rs` on Python 3.10.12 and pytest 9.1.1; docs/TESTING.md has the per-group counts and names the one failure.
+  Nothing in this list is a placeholder page or an invented number.
 - **Three items are partial, and they are named as partial in the roadmap and in this file** (see the end of the list).
-  They are partial for one reason only: this environment has no Docker daemon, no nginx, no Caddy and no Traefik, so
-  those configurations were written and checked against the application but never loaded by the real program.
+  They are partial for one reason only: this environment has no Docker daemon, no nginx and no Traefik, so those
+  configurations were written and checked against the application but never loaded by the real program. Caddy, the one
+  of the three that runs unprivileged, was loaded and exercised on 2026-12-29 - see deploy/README.md for exactly which
+  of its claims that proved.
 
 ## Security and auth
 
@@ -170,8 +175,11 @@ curl -fsS http://127.0.0.1:8080/api/v1/health
 ```
 
 **#123 - Reverse-proxy examples with TLS.** Three configurations (nginx, Caddy, Traefik) are written and checked against
-the app: the upstream port, the forwarded headers the app reads, the security headers and the TLS settings. None was
-loaded by a real server. On a machine with those programs:
+the app: the upstream port, the forwarded headers the app reads, the security headers and the TLS settings. Caddy was
+loaded by a real server on 2026-12-29 (v2.11.9, unprivileged uid 1000, the app behind it on :8443): TLS with a generated
+certificate and HTTP/2, the security headers, `request_body max_size` and a forged `X-Forwarded-For` overwritten by the
+proxy were all observed with `curl`; the plain-HTTP redirect could not be proven because it needs port 80. nginx and
+Traefik were not loaded here. On a machine with those programs:
 
 ```
 nginx -t -c deploy/reverse-proxy/nginx.conf
