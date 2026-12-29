@@ -153,8 +153,8 @@ Every figure on these pages is read from the database; nothing on them is illust
 | Overview: what the last analysis found | One incident, with the risk and confidence breakdown |
 | ![Network map](docs/screenshots/map.png) | ![Traffic explorer](docs/screenshots/traffic.png) |
 | Network map | Traffic explorer |
-| ![Capture manager](docs/screenshots/capture.png) | ![Threat detection](docs/screenshots/detection.png) |
-| Capture manager | Threat detection |
+| ![Capture history](docs/screenshots/capture.png) | ![Threat detection](docs/screenshots/detection.png) |
+| Capture history: every analysed capture with its packet, flow and incident counts | Threat detection |
 | ![Incident list](docs/screenshots/incidents.png) | ![Full incident page](docs/screenshots/incident-detail-full.png) |
 | Incident list | The full incident page, evidence and notes |
 
