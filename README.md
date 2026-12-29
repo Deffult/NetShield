@@ -1,5 +1,8 @@
 # NetShield
 
+[![CI](https://github.com/Deffult/NetShield/actions/workflows/ci.yml/badge.svg)](https://github.com/Deffult/NetShield/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **Network detection and response for the network you own.**
 
 NetShield is an on-premises network detection and response platform. It reads the traffic that already crosses the
