@@ -50,7 +50,7 @@ def build() -> dict:
         "version": 1,
         "metadata": {
             "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "component": {"type": "application", "name": "netshield", "version": "0.1.0"},
+            "component": {"type": "application", "name": "netshield", "version": "1.0.0"},
             "tools": [{"vendor": "NetShield", "name": "make_sbom.py", "version": "1"}],
             "properties": [
                 {"name": "python", "value": platform.python_version()},

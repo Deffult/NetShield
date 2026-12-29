@@ -1,4 +1,4 @@
-# NetShield REST API (v0.1.0)
+# NetShield REST API (v1.0.0)
 
 Generated from the route registry by `scripts/make_reference_docs.py`. The same data is served live at `/api/v1/openapi.json` and `/api/v1/docs`.
 

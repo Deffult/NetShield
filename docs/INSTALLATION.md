@@ -56,7 +56,7 @@ built so a missing piece fails loudly instead of half-installing.
 **On a machine that has the internet**, build the bundle:
 
 ```bash
-python3 scripts/offline_bundle.py build --download --wheelhouse /tmp/wheels --out netshield-offline-0.1.0.tar.gz
+python3 scripts/offline_bundle.py build --download --wheelhouse /tmp/wheels --out netshield-offline-1.0.0.tar.gz
 ```
 
 That runs `pip download --only-binary=:all:` for `backend/requirements.txt` into the wheelhouse and then assembles a

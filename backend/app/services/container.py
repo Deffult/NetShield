@@ -164,7 +164,7 @@ class Services:
         self.db.execute("INSERT INTO settings(key,value,updated_at) VALUES ('app',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at", (dumps(s), time.time()))
 
     def version(self) -> str:
-        return "0.1.0"
+        return "1.0.0"
 
     def purge(self, days: int) -> int:
         """Delete finished captures (and files) older than ``days``. Returns number removed."""

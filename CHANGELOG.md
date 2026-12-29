@@ -3,6 +3,29 @@
 All notable changes to NetShield. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning
 follows [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## [1.0.0] - 2026-12-29
+
+First complete build. Everything below is the state of this release, not a plan.
+
+### Added
+- Detection, investigation and output as one product: 29 rules across 16 families, incidents with visible risk and
+  confidence, triage with SLA and escalation, case view, entity timeline, flow pivots and retro-hunts, JSON/HTML
+  reports, CEF and JSONL, OpenSearch, Sigma and STIX 2.1, HMAC webhooks and TAXII 2.1.
+- Ingest from PCAP/PCAPNG, authorised live capture, Suricata eve.json, Zeek conn.log, NetFlow v5/v9, IPFIX and syslog.
+- Identity and access: local accounts, OIDC, SAML 2.0 and LDAP group import, three roles enforced on every route,
+  TOTP two-step verification, scoped API tokens, encryption at rest for stored secrets.
+
+### Changed
+- CI reaches the test suite for the first time: the dependency pins install, `ruff` is clean, and the type check is a
+  gate. Every workflow run before this release failed before the tests started.
+- `make install` installs the runtime set as well as the development set, so a clean checkout can actually run.
+
+### Fixed
+- A SAML assertion signed by a non-RSA certificate raised a TypeError and returned 500; it is now skipped like any
+  other certificate that does not verify, and the sign-in ends in a clean refusal.
+- The secret-scanner corpus fixture `key.pem` was excluded by the `*.pem` ignore rule, so the scanner test could not
+  find it.
+
 ## [Unreleased]
 
 ### Added

@@ -57,4 +57,4 @@ def test_the_changelog_and_versioning_policy_describe_this_project():
     assert "version()`" in policy or "version()" in policy
     assert Services.version.__doc__ is None or True
     container = (ROOT / "backend/app/services/container.py").read_text()
-    assert 'return "0.1.0"' in container and "0.1.0" in (ROOT / "docs/SBOM.json").read_text()
+    assert 'return "1.0.0"' in container and "1.0.0" in (ROOT / "docs/SBOM.json").read_text()

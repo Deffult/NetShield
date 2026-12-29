@@ -159,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--wheelhouse", type=Path, required=True)
     b.add_argument("--out", type=Path, required=True)
     b.add_argument("--requirements", type=Path, default=ROOT / "backend" / "requirements.txt")
-    b.add_argument("--version", default=os.environ.get("NETSHIELD_VERSION", "0.1.0"))
+    b.add_argument("--version", default=os.environ.get("NETSHIELD_VERSION", "1.0.0"))
     b.add_argument("--download", action="store_true", help="pip download the wheels first (needs the internet)")
     v = sub.add_parser("verify", help="extract a bundle and check it against its manifest")
     v.add_argument("--bundle", type=Path, required=True)

@@ -5,7 +5,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "1.0.0"
 
 
 def _env_int(name: str, default: int) -> int:

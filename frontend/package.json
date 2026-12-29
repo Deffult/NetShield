@@ -1,6 +1,6 @@
 {
   "name": "netshield-frontend",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Dependency-free ES-module single-page app. No build step: the files in this folder are served as-is.",
   "type": "module",
