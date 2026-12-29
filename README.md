@@ -1,140 +1,250 @@
 # NetShield
 
-**Network Threat Detection & Investigation Platform**
-*See the threat. Understand the evidence. Protect the network.*
+**Network detection and response for the network you own.**
 
-> **Status: working MVP / graduation-project grade, not production-ready.** It has been evaluated only on synthetic data, has had no independent security review, and its Docker files were never built or run. Read [LIMITATIONS](docs/LIMITATIONS.md) and [EVALUATION](docs/EVALUATION.md) before trusting any result.
+NetShield is an on-premises network detection and response platform. It reads the traffic that already crosses the
+operator's network, from captured packets to flow records, IDS and syslog logs, and turns it into findings, incidents
+and evidence an analyst can work through.
 
-## 1. What it is
+It looks inward. Nothing is sent to the network it watches: no host is probed, no port is tested, nothing is blocked,
+and no firewall or router is ever changed.
 
-NetShield is a local-first analysis platform for network traffic. It reads PCAP/PCAPNG files (or runs an authorised live capture), extracts flows and devices, applies eleven rule-based detections plus a per-device behavioural baseline, correlates the findings into incidents, and presents evidence, a timeline and exportable reports.
+That is the difference from an exposure scanner. A scanner looks outward: it probes addresses and ports from outside
+and reports what is reachable and what is misconfigured. NetShield answers the other question: what are the hosts
+inside this network doing, and to whom. A clean scan says nothing about a workstation that is beaconing out at 3 a.m.;
+watching the traffic is how that gets seen.
 
-Every number on screen is read from the database. Every finding comes from the detection engine and carries the indicators, thresholds and score breakdown that produced it. Nothing is blocked, and no firewall or router is ever changed.
+> **Status: working, not production-ready.** It has been evaluated only on synthetic traffic written by the same
+> author as the rules, it has had no independent security review, and three deployment paths are written but were
+> never executed (section 8). Read [LIMITATIONS](docs/LIMITATIONS.md) before trusting a result.
 
-## 2. The problem it addresses
+## 1. What you get
 
-An analyst triaging a capture usually has flow tables and raw packets but little help connecting "a port scan", "a DNS burst" and "an unusual traffic spike" from the same host into one explained lead. NetShield favours **explainability and restraint** over alert volume: benign periodic and benign high-volume traffic are deliberately left alone, scores are heuristic and shown with their components, and every rule documents its own limitations.
+Every number on every page is read from the database. Every finding carries the indicators, thresholds and score
+breakdown that produced it.
 
-## 3. Features
+- **Ingest:** PCAP/PCAPNG upload, authorised live capture, Suricata `eve.json`, Zeek `conn.log`, NetFlow v5/v9 and
+  IPFIX over UDP, and a syslog listener (RFC 5424 and RFC 3164).
+- **Detection:** 29 rules across 16 families (section 4), all with per-project thresholds, a rule language and a rule
+  editor for writing your own, suppressions with an expiry, and a dry-run against stored captures.
+- **Correlation:** findings are grouped into one incident per actor and time cluster, with separate risk and
+  confidence scores whose contributions are visible, and ATT&CK technique context on each finding.
+- **Investigation:** triage queue with assignee and status, SLA targets per severity, escalation steps, a case view
+  that reads one incident as an ordered narrative, entity timeline, flow pivots, search across findings, incidents,
+  notes and indicators, and retro-hunts of a new indicator across every stored capture.
+- **Output:** JSON and HTML reports, CEF and JSONL SIEM export, OpenSearch export, Sigma and STIX 2.1 export,
+  HMAC-signed webhooks, syslog and email notifications, TAXII 2.1 pull, and a Jira/Slack hand-off.
+- **Operators:** audit log, Prometheus metrics and a Grafana dashboard, a durable analysis queue, retention policies,
+  backup and restore, project export and import, and a setup page that checks the server rather than remembering.
 
-**Ingest and analysis**
-- PCAP and PCAPNG upload with validation, size limits, progress and cancellation; malformed, duplicate and unsupported packets are counted, never fatal.
-- Authorised live capture through a separate helper process that drops privileges, filters, truncates (no payloads stored) and enforces limits. **Rolling analysis** re-analyses a snapshot every 30 s (configurable) so incidents appear while the capture is still running.
-- Bidirectional flow extraction with bounded memory; IPv4/IPv6; TCP, UDP, ICMP, ARP, DNS question metadata and TLS ClientHello metadata.
+## 2. Getting it running
 
-**Detection** (all rules configurable; see [DETECTION_RULES](docs/DETECTION_RULES.md))
+Prerequisites: Linux, Python 3.11 or newer ([INSTALLATION](docs/INSTALLATION.md) states the minimum; the CI workflow
+pins 3.10), and nothing at runtime beyond `backend/requirements.txt`. The frontend has no build step. Live capture is
+Linux-only and needs `CAP_NET_RAW`.
 
-| Rule | Detects |
+**Native install**, the only path that can do live capture:
+
+```bash
+make install && make run        # http://127.0.0.1:8000, API and UI
+```
+
+Without make: `cd backend && pip install -r requirements.txt && python -m app.main`.
+
+On first start the user `admin` is created. Its password comes from `NETSHIELD_ADMIN_PASSWORD` if that is set,
+otherwise one is generated, printed once and written to `<data dir>/initial_admin_password.txt`; either way it must be
+changed at first sign-in. Data lives under `NETSHIELD_DATA_DIR` (default `./data`).
+
+For anything beyond a single machine, serve it over HTTPS: built in with `NETSHIELD_TLS_CERT` and `NETSHIELD_TLS_KEY`,
+or behind a proxy with `NETSHIELD_COOKIE_SECURE=on`. Each user can turn on TOTP two-step verification.
+
+**Docker Compose:**
+
+```bash
+cp .env.example .env            # set NETSHIELD_ADMIN_PASSWORD (10+ characters)
+docker compose up -d --build    # UI on http://127.0.0.1:8080
+```
+
+The compose file defines both images, keeps data in a named volume, and publishes only the frontend, on loopback. Offline PCAP analysis only: live capture in a container is deliberately not provided.
+
+**Air-gapped host:** build a bundle on a connected machine with `scripts/offline_bundle.py build --download`, then
+install from it with `scripts/install-offline.sh`; the installer verifies every file against the bundle's manifest and
+refuses to start without a wheel for every pin.
+
+The full instructions, including the live-capture permission step, are in [INSTALLATION](docs/INSTALLATION.md); the
+install, upgrade and backup scripts are described in [deploy/README](deploy/README.md). Neither is duplicated here.
+
+## 3. Architecture at a glance
+
+```
+ capture sources                        one pipeline per capture
+   PCAP / PCAPNG upload
+   live capture helper (Linux, CAP_NET_RAW)  ─┐
+   Suricata eve.json, Zeek conn.log          ─┼─> pcapio ──> parser ──> flow extractor
+   NetFlow v5 / v9 / IPFIX (UDP listener)    ─┘   streaming   normalised   bidirectional
+                                                  reader      packets      flows, bounded
+                                                                  │
+                                                                  v
+                                              AnalysisContext: flows, devices, traffic
+                                              buckets, DNS / ARP / TLS / host events
+                                                                  │
+                                                                  v
+                                   detection engine: 29 rules in declared dependency order
+                                                                  │
+                                          scoring (risk + confidence) ──> correlation
+                                                                  │
+                                                                  v
+                                            SQLite (one transaction per analysis)
+                                                                  │
+                                     ┌────────────────────────────┴───────┐
+                                     v                                    v
+                      REST API /api/v1, OpenAPI generated                 reports (JSON, HTML)
+                                     │                                    CEF and JSONL export
+                                     v                                    OpenSearch, webhooks
+                      browser SPA: 18 page modules, no build step
+```
+
+One Python process (Starlette + uvicorn) serves the API and the static frontend, and one SQLite file holds
+everything. Live capture runs in a separate short-lived helper process that drops root, truncates packets after the
+transport header so payloads are never written, and enforces its own limits. An uploaded PCAP and a live capture share
+exactly one code path once the capture file exists. A capture imported from a sensor's logs runs the same pipeline over
+flow records, with the packet-level rules skipped and the reason recorded on the capture.
+
+The analyst surface is a dependency-free single-page frontend (one module per page under `frontend/js/pages/`,
+hand-written SVG charts) over a REST API whose OpenAPI document is generated from the route registry and served at
+`/api/v1/docs`. [ARCHITECTURE](docs/ARCHITECTURE.md) has the module map, the data model and why the stack differs from
+the one originally asked for.
+
+## 4. What it detects
+
+29 rules: 25 network rules (`NS-R`), 3 that turn imported alerts into findings (`NS-X`), and 1 behavioural baseline
+rule (`NS-B`). Counted from the registry in `backend/app/detection/engine.py`; the numbering has no `NS-R021`.
+
+| Family | Rules | Count |
+|---|---|---|
+| Scanning and reconnaissance | NS-R001 port scan, NS-R002 host scan, NS-R017 scan type | 3 |
+| DNS anomalies and tunnelling | NS-R003, NS-R013 | 2 |
+| Beaconing and periodicity | NS-R004, NS-R012 | 2 |
+| ARP spoofing | NS-R005 | 1 |
+| Volume, exfiltration and egress | NS-R006, NS-R007, NS-R014 | 3 |
+| Brute force and lateral movement | NS-R008, NS-R009, NS-R016 lateral path | 3 |
+| Threat-intelligence match | NS-R010 IP, CIDR, DNS name and TLS SNI | 1 |
+| TLS client fingerprints | NS-R011 JA3, NS-R015 fingerprint change on a known host | 2 |
+| File transfer | NS-R018 over FTP, SMB, TFTP, NFS | 1 |
+| Authentication protocols | NS-R019 Kerberos, NTLM, LDAP | 1 |
+| Behavioural baselines | NS-B001 deviation, NS-R020 device drift | 2 |
+| Cloud metadata access | NS-R022 | 1 |
+| ICMP tunnelling | NS-R023 | 1 |
+| UDP reflection and amplification | NS-R024 | 1 |
+| DHCP | NS-R025 rogue server, NS-R026 starvation and rapid lease change | 2 |
+| Imported and correlated alerts | NS-X001 Suricata, NS-X002 Zeek, NS-X003 syslog | 3 |
+
+Every rule is an indicator: it says something matches a pattern, never that an attack is confirmed. Thresholds are
+editable per project, and [DETECTION_RULES](docs/DETECTION_RULES.md) gives each rule's logic, defaults, who may change
+it and what it does not catch, alongside the scoring and correlation formulas.
+
+## 5. What it looks like
+
+Every figure on these pages is read from the database; nothing on them is illustrative.
+
+| | |
 |---|---|
-| NS-R001 / R002 | port scan / host scan (with slow-scan passes) |
-| NS-R003 | DNS anomalies, including a low-rate tunnelling pass |
-| NS-R004 | beaconing, including a jitter-tolerant gate |
-| NS-R005 | ARP spoofing (ownership evidence decides who is the attacker) |
-| NS-R006 | traffic volume anomaly |
-| NS-R007 | data-exfiltration indicator, including an aggregate pass over several destinations |
-| NS-R008 / R009 | brute-force / lateral-movement indicators, each with a slow pass |
-| NS-R010 | threat-intelligence (IOC) match on IPs, CIDRs, DNS names and TLS SNI |
-| NS-R011 | TLS client fingerprint (JA3): configured known-bad, or a rare client |
-| NS-B001 | per-device behavioural deviation from a learned baseline |
-| NS-X001 / X002 | imported Suricata `eve.json` / Zeek `notice.log` and `intel.log` alerts |
+| ![Overview](docs/screenshots/overview.png) | ![One incident](docs/screenshots/incident-detail.png) |
+| Overview: what the last analysis found | One incident, with the risk and confidence breakdown |
+| ![Network map](docs/screenshots/map.png) | ![Traffic explorer](docs/screenshots/traffic.png) |
+| Network map | Traffic explorer |
+| ![Capture manager](docs/screenshots/capture.png) | ![Threat detection](docs/screenshots/detection.png) |
+| Capture manager | Threat detection |
+| ![Incident list](docs/screenshots/incidents.png) | ![Full incident page](docs/screenshots/incident-detail-full.png) |
+| Incident list | The full incident page, evidence and notes |
 
-- Findings and incidents carry **MITRE ATT&CK** technique context (author-assigned, see LIMITATIONS).
-- Findings are correlated into one incident per actor and time cluster, with separate **risk** and **confidence** scores whose contributions are visible.
+## 6. Deployment options
 
-**Investigation and response workflow**
-- Incident workflow (new, investigating, resolved, closed), notes, timeline, evidence viewer, status history, JSON and HTML reports, CEF and JSON-lines SIEM export.
-- **Notifications:** signed webhook, syslog (CEF) and email, once per new incident above a risk threshold you choose.
-- **Threat-intel feeds:** import text, CSV, MISP JSON or STIX 2 files with an expiry; the incident names the feed that listed the indicator.
-- **TLS clients tab:** inventory of JA3 fingerprints, hosts and server names.
-- Eight-page dark-first UI including an SVG network map; REST API with generated OpenAPI.
+| Shape | What you run | State |
+|---|---|---|
+| Docker Compose | `docker compose up -d --build` | Written and checked against the application; no image was ever built (section 8) |
+| Kubernetes | `kubectl apply -f deploy/kubernetes/netshield.yaml` | Manifests parse and are asserted by the suite; never applied to a cluster |
+| systemd, native | `sudo ./scripts/install.sh` | Installs a hardened unit, a service user and an environment file; the unit was never started here |
+| Reverse proxy | `deploy/reverse-proxy/`: nginx, Caddy, Traefik | Written and checked; never loaded by a real server |
+| Grafana | `deploy/grafana/netshield-dashboard.json` | Covers every metric this build exports; never loaded into Grafana |
 
-**Access control and hardening**
-- Local accounts with three roles (viewer, analyst, admin), scrypt password hashes, server-side sessions, login throttling and an audit log.
-- **Two-step verification (TOTP)** per user, with single-use recovery codes and an administrator reset.
-- **Built-in HTTPS** (`NETSHIELD_TLS_CERT` / `NETSHIELD_TLS_KEY`) with HSTS and `Secure` cookies; a helper script creates a self-signed certificate for lab use.
-- Localhost binding by default, strict CSP, validated uploads and filters, parameterised SQL, escaped output, no telemetry.
+The Kubernetes manifests ship a placeholder Secret and run one replica, because the analysis queue is in process and
+the data volume is `ReadWriteOnce`. Upgrade, backup and restore are `scripts/upgrade.sh`, `scripts/backup.py` and
+`scripts/restore.py`. [deploy/README](deploy/README.md) has the commands and says what each shape was checked against;
+[UPGRADE](docs/UPGRADE.md) covers moving a deployment forward and getting back.
 
-## 4. Architecture and technology
+## 7. Documentation
 
-Modular monolith: a Starlette API, a static ES-module frontend (no build step), SQLite, and an optional capture helper subprocess. Pipeline: `pcapio -> parser -> flow table -> analysis context -> rules -> scoring -> correlation -> incidents`. See [ARCHITECTURE](docs/ARCHITECTURE.md).
-
-Python 3.13 (3.11+ intended), Starlette, pydantic, uvicorn, stdlib `sqlite3`, `hmac`/`ssl`/`smtplib`; hand-written SVG charts; pytest, mypy and Playwright for verification. The substitutions for the originally requested FastAPI/SQLAlchemy/Scapy/React/Vite stack, and why, are listed in [ARCHITECTURE](docs/ARCHITECTURE.md#deviations-from-the-original-stack-request-and-why).
-
-## 5. Quick start
-
-```bash
-make install && make run            # http://127.0.0.1:8000
-```
-
-On first start the user `admin` is created. Its password comes from `NETSHIELD_ADMIN_PASSWORD` if set, otherwise a random one is printed once and written to `data/runtime/initial_admin_password.txt`; you must change it at first sign-in.
-
-**With HTTPS (recommended beyond a single machine):**
-
-```bash
-scripts/make_self_signed_cert.sh my-host.lan 10.0.0.5      # lab certificate; use your own CA for real use
-NETSHIELD_TLS_CERT=certs/netshield.crt NETSHIELD_TLS_KEY=certs/netshield.key make run     # https://...:8000
-```
-
-**Two-step verification:** Settings -> *Two-step verification* -> set up, add the key to an authenticator app, confirm with a code, and save the recovery codes.
-
-Details, including live-capture permissions: [INSTALLATION](docs/INSTALLATION.md).
-
-## 6. Try it with the demo data
-
-`make demo-data` generates 21 synthetic captures (with ground truth in `manifest.json`) into `data/samples/`. Upload `10_mixed.pcap` in **Capture Manager**, or:
-
-```bash
-curl -F file=@data/samples/10_mixed.pcap http://127.0.0.1:8000/api/v1/captures/upload   # add a bearer token when sign-in is on
-```
-
-Walkthrough: [DEMO_GUIDE](docs/DEMO_GUIDE.md) and [USER_GUIDE](docs/USER_GUIDE.md).
-
-## 7. Screenshots
-
-Taken from the running application with the shipped `10_mixed.pcap` demo capture. The test run records many more (including MFA, notifications, feeds and TLS): [TEST_REPORT](docs/TEST_REPORT.md).
-
-| Overview | Incident detail |
+| Doc | What it covers |
 |---|---|
-| ![Overview](docs/screenshots/overview.png) | ![Incident](docs/screenshots/incident-detail.png) |
-| **Network map** | **Traffic explorer** |
-| ![Map](docs/screenshots/map.png) | ![Traffic](docs/screenshots/traffic.png) |
+| [ADDITIONS](docs/ADDITIONS.md) | What this build added on top of the base commit, one line per item with the test that proves it |
+| [ADMIN_GUIDE](docs/ADMIN_GUIDE.md) | Running a live instance: accounts, projects, rules, retention, integrations, audit log |
+| [API](docs/API.md) | REST reference, generated from the route registry |
+| [ARCHITECTURE](docs/ARCHITECTURE.md) | Module map, data model, live-capture isolation, stack deviations |
+| [CORPUS](docs/CORPUS.md) | The versioned regression corpus: captures and the findings each one must produce |
+| [COVERAGE](docs/COVERAGE.md) | Measured line coverage, the method, and the weakest files |
+| [DEPENDENCIES](docs/DEPENDENCIES.md) | The pinned set, the OSV gate, and what the gate does not cover |
+| [DETECTION_RULES](docs/DETECTION_RULES.md) | Rule logic, parameters, who may change them, limits, scoring and correlation |
+| [EVALUATION](docs/EVALUATION.md) | The synthetic evaluation: method, results, per-rule recall, tuning history |
+| [FUZZING](docs/FUZZING.md) | The capture-reader fuzz harness and its recorded campaign |
+| [INSTALLATION](docs/INSTALLATION.md) | Prerequisites, native install, Docker, offline install, first run |
+| [LIMITATIONS](docs/LIMITATIONS.md) | Everything not built, not tested or known to be weak, in one place |
+| [PERFORMANCE](docs/PERFORMANCE.md) | Measured API and pipeline numbers, with the machine and the command |
+| [QUEUE](docs/QUEUE.md) | How an analysis job moves through the durable queue |
+| [REAL_DATA_EVALUATION](docs/REAL_DATA_EVALUATION.md) | The tool and procedure for evaluating labelled real captures |
+| [ROADMAP](docs/ROADMAP.md) | 200 numbered candidate items with priority, effort and status |
+| [RUNBOOK](docs/RUNBOOK.md) | What to do when something is wrong, and how to confirm it is fixed |
+| [SECRET_SCANNING](docs/SECRET_SCANNING.md) | The repository secret scanner and its two-sided corpus |
+| [SECURITY](docs/SECURITY.md) | Threat model, implemented controls with their tests, known gaps, deployment guidance |
+| [SSO](docs/SSO.md) | What sign-in exists today, and what does not |
+| [TESTING](docs/TESTING.md) | How the suite is run, what the tests cover, and the evidence run |
+| [TEST_REPORT](docs/TEST_REPORT.md) | The generated record of one full run: per-test result, purpose and UI screenshots |
+| [THREAT_MODEL](docs/THREAT_MODEL.md) | What it defends against, what it assumes, what it does not defend |
+| [UPGRADE](docs/UPGRADE.md) | Moving a deployment to the next version, and getting back if it goes wrong |
+| [USER_GUIDE](docs/USER_GUIDE.md) | The pages an analyst works in, in the order a day uses them |
+| [VERSIONING](docs/VERSIONING.md) | What major, minor and patch mean here, migration rules, release checklist |
 
-More: [capture manager](docs/screenshots/capture.png), [threat detection](docs/screenshots/detection.png), [incident list](docs/screenshots/incidents.png), [full incident page](docs/screenshots/incident-detail-full.png).
+## 8. Limitations
 
-## 8. Live capture
+The full list is [LIMITATIONS](docs/LIMITATIONS.md). Three things in this tree were written and checked but never
+executed, because the environment it was built in had no Docker daemon, no nginx, Caddy or Traefik, and no cluster:
 
-Linux only. The helper needs `CAP_NET_RAW`, or set `NETSHIELD_CAPTURE_HELPER_PREFIX="sudo -n"`. Pick an interface, an optional filter and limits, confirm authorisation, start, stop. The web application itself never runs as root. Tested on loopback as root with the privilege drop; **not** tested on physical interfaces or as a non-root user with file capabilities. Rolling analysis was tested with a simulated growing capture file, not with a real live run. If live capture is unavailable the UI says why and offline mode still works.
+- **The full-stack compose build (#116).** Both Dockerfiles and the compose file are checked against the application:
+  the health check probes a route the API serves, the port matches the app's default, the data volume matches
+  `NETSHIELD_DATA_DIR`, the containers drop all capabilities and cannot write their root, no secret is baked into a
+  layer. No image was built and no container ran. `docker compose build && docker compose up -d` on a machine with
+  Docker is the test, and it is the first one.
+- **The reverse-proxy configurations (#123).** Three examples (nginx, Caddy, Traefik) are checked for TLS, the security
+  headers, the upload limit, and the forwarded client address the application is willing to trust. None was loaded by a
+  real server. `nginx -t`, `caddy validate` and a Traefik startup finish them.
+- **The Docker and Kubernetes install paths (#188).** `deploy/kubernetes/netshield.yaml` parses and is asserted by the
+  test suite; it was never applied to a cluster.
 
-## 9. Docker
+**The native install was verified end to end for the runtime**: the offline bundle installs into a fresh virtualenv
+with the network namespace removed and the installed package imports (`backend/tests/test_offline_install.py`). The
+privileged remainder (the service user, the systemd unit and starting the service) was never run here, so treat the
+first `install.sh` as a test of those steps.
 
-`docker compose up -d --build` -> <http://127.0.0.1:8080>. **The Docker files have not been built or run** (no daemon was available); only `docker compose config` was validated. Offline analysis only. See [INSTALLATION](docs/INSTALLATION.md#docker).
+The rest, in short:
 
-## 10. API
+- **Evaluation is synthetic, and covers 20 of the 29 rules.** On 420 captures (21 scenarios x 20 seeds) the
+  device-level result is TP 360, FP 1, FN 0, TN 2919, precision 99.7%, recall 100%. The generator and the rules share
+  an author, the scenarios are in-distribution, and the evasion passes were written after seeing the probes they now
+  detect. There is no result on real traffic. [EVALUATION](docs/EVALUATION.md) has the method, per-rule recall and the
+  tuning history.
+- **Thresholds are fixed defaults** tuned on synthetic seeds. Legitimate scanners, monitoring agents, update checkers
+  and CDNs will trip rules on a real network.
+- **Encrypted traffic is largely opaque.** TLS payloads are never inspected, only the ClientHello metadata, and only
+  when it arrives in a single TCP segment: no reassembly, no QUIC or HTTP/3, no ECH. Encrypted DNS is invisible.
+- **A capture imported from logs has flows and nothing else.** Packet-level rules are skipped and named on the
+  capture, and there are no devices or MAC attribution.
+- **Live capture was tested only on loopback, as root with the privilege drop.** Not on physical interfaces, not as a
+  non-root user with file capabilities.
+- **One replica per data volume.** The analysis queue lives in the process.
+- **Sign-in is local, OIDC or SAML 2.0.** No SCIM provisioning, no Kerberos, no LDAP password bind (the LDAP work is
+  group import), and no SAML single logout.
 
-Generated OpenAPI at `/api/v1/docs` while running; endpoint reference in [API](docs/API.md).
+## 9. License
 
-## 11. Testing
-
-Automated suite: unit, API against a real uvicorn server, live capture, TLS against a real handshake, and real Chromium end-to-end tests with screenshots, plus mypy and a JavaScript syntax check. `make test`; `make evidence` records per-test results and screenshots. Exact counts and every test's purpose are in the generated [TEST_REPORT](docs/TEST_REPORT.md); method in [TESTING](docs/TESTING.md).
-
-## 12. Evaluation
-
-On 420 synthetic captures (20 seeds, 501-520, x 21 scenarios) the device-level result is TP 360, FP 1, FN 0, TN 2919 (precision 99.7%, recall 100%). The scenario run processed 4,521,000 packets in 67.7 s (66,800 packets/s); a 1,000,000-packet scale test ran at 45,000 packets/s with a 326 MB peak resident size (110.9 MB Python heap). These numbers replace the earlier TP 360 / FP 2 / FN 0 / TN 2918 run: the false-positive count moved from 2 to 1 because the single NS-R006 hit on the benign high-volume scenario now sits inside its revised floors, and every rule added since that run (NS-R012 to NS-R020) is measured in the same run.
-
-**Read this as optimistic.** The generator and the rules have the same author, the scenarios are in-distribution, and the evasion passes were written after seeing the probes they now detect. The false-positive count varies between seed ranges. Seven of the nine evasion probes are now caught; the same two are still missed (a single small upload under the volume floor; an ARP attacker present first, where only first-seen evidence exists). The evaluation page in the app shows this run with the probes and their limits, and refuses to show anything it cannot attribute to a recorded run. **There is no result on real traffic.** [EVALUATION](docs/EVALUATION.md) has the method, per-rule recall and the tuning history; [REAL_DATA_EVALUATION](docs/REAL_DATA_EVALUATION.md) gives the tool and procedure for labelled real captures.
-
-## 13. Security and privacy
-
-Local-first; sign-in with roles and optional TOTP; HTTPS built in; localhost binding by default; no telemetry; no payload storage in live capture; audit log; no automatic remediation. What is *not* there: SSO/LDAP/OIDC, password expiry, idle timeout, per-team data separation, encryption of the database at rest, and any independent security review. [SECURITY](docs/SECURITY.md), [PRIVACY](docs/PRIVACY.md).
-
-## 14. Known limitations
-
-Synthetic-only evaluation, fixed thresholds, remaining evasion misses, the ARP first-seen assumption, a TLS parser limited to single-segment ClientHellos, rolling analysis that re-reads the growing file, Linux-only live capture, untested Docker. Full list: [LIMITATIONS](docs/LIMITATIONS.md).
-
-## 15. Roadmap
-
-Evaluate on licensed public captures; periodicity baselines; TCP reassembly and QUIC; SSO/OIDC; calibration of confidence against labelled data; incremental (not snapshot) live analysis; a React/TypeScript frontend if a build toolchain is wanted.
-
-## 16. License
-
-MIT, see [LICENSE](LICENSE). Contributions: [CONTRIBUTING](CONTRIBUTING.md). Only analyse traffic you are authorised to monitor.
+MIT, see [LICENSE](LICENSE). Contributions: [CONTRIBUTING](CONTRIBUTING.md). Only analyse traffic you are authorised to
+monitor.

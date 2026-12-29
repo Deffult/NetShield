@@ -372,6 +372,26 @@ All thresholds are editable per project on the **Threat Detection → Rules** pa
 
 **Limitations.** Only notice.log and intel.log are read; Zeek's conn, dns and other logs are not analysed here. Zeek notices vary widely in meaning (a scan notice and a certificate-expiry notice score alike), so tune with the ignore list.
 
+## NS-X003 - Syslog events (imported)
+
+- **Category:** External detector alert
+- **Default severity:** low
+
+**What it looks for.** Messages received by the syslog listener and imported for this capture, grouped per sending host and message. The sending address is the only part NetShield knows for itself.
+
+**Logic.** Not a traffic rule. `POST /api/v1/captures/{id}/syslog-alerts` imports the stored syslog events whose header timestamp falls inside the capture's window (+/- 5 minutes) and re-analyses, and those events are grouped per (sending host, message id, message). The entity is the datagram's source address; the destination is empty because a syslog line carries none. Magnitude comes from the sender's own severity mapped to a coarse scale (0-3 highest, 4 middle, 5-7 lowest), breadth from the number of peers, and `ignore_signatures` (message ids or exact message text) and `min_alerts` work as they do for NS-X001. NetShield does not verify the message.
+
+**Default parameters** (`default_params`):
+
+```json
+{
+  "ignore_signatures": [],
+  "min_alerts": 1
+}
+```
+
+**Limitations.** A syslog message is whatever the sender wrote. The source address is the one fact NetShield has, the destination is unknown because a syslog line carries none, the application and facility come from the header and are not verified, and the severity is the sender's own claim mapped to a coarse scale (0-3 highest, 4 middle, 5-7 lowest). Nothing here says the message is true, only that it arrived.
+
 ## NS-B001 - Behavioural baseline deviation
 
 - **Category:** Behavioural anomaly

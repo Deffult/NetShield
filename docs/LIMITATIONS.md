@@ -6,7 +6,7 @@ This is an MVP for demonstration and learning. It is **not production-ready** an
 
 - **Evaluated only on synthetic data written by the same author as the rules.** Near-perfect scores in EVALUATION.md demonstrate that the rules do what they were designed to do on those traffic shapes, not real-world accuracy. No real-world capture was evaluated.
 - **Evasion probes (EVALUATION.md):** the v4 passes (jitter-tolerant beaconing, slow DNS, split exfiltration, slow brute force / lateral movement) detect the probes they were written for. **They were designed after seeing those probes**, so this shows the code does what it was written to do, not that it generalises. Still missed: a single 4 MB upload and an ARP attacker present first (ownership cannot be inferred). Slow passes trade sensitivity for more false-positive risk; benign look-alikes are covered by unit tests, not by real traffic.
-- **False positives vary by seed range:** 1 (NS-R006 on the benign high-volume scenario, seed 508) on the current run over seeds 501-520; earlier runs gave 1 (NS-R004) on 601-620 and 2 on 701-720. Roughly 0-2 per 20 seeds on synthetic data; real networks will differ.
+- **False positives vary by seed range:** 1 (NS-R006 on the benign symmetric-transfer scenario, seed 508) on the current run over seeds 501-520; earlier runs gave 1 (NS-R004) on 601-620 and 2 on 701-720. Roughly 0-2 per 20 seeds on synthetic data; real networks will differ.
 - **Imported Suricata/Zeek alerts (NS-X001/NS-X002) are trusted as given.** Only `eve.json` alert events and Zeek `notice.log`/`intel.log` are read; other logs are ignored. Clock differences between the tools and the capture make alerts get rejected or mis-correlated (a 5-minute tolerance applies). Both formats were implemented from their documented layouts and tested with hand-written samples in those layouts, **not with files produced by real Suricata or Zeek installations**, so real-world quirks (other versions, custom fields) may break parsing.
 - **ATT&CK mapping is the author's judgement, typed from memory, and has not been checked against a specific ATT&CK release.** Verify ids before quoting.
 - **No result on real traffic exists.** See REAL_DATA_EVALUATION.md.
@@ -44,14 +44,14 @@ This is an MVP for demonstration and learning. It is **not production-ready** an
 ## Product
 
 - **Authentication is basic.** Local accounts with three roles (viewer, analyst, admin), scrypt password hashes, server-side sessions, login throttling and an audit log. Sign-in is local, OpenID Connect or SAML 2.0 (the two federation paths have their own sections below); there is
-**no SCIM provisioning, no LDAP password-bind sign-in, and no password expiry or history**. HTTPS and TOTP two-step verification exist but are **optional**: nothing forces a user to enrol, TOTP secrets are stored unencrypted in the database, and an administrator can reset anyone's second factor. Sessions are fixed-length (`NETSHIELD_SESSION_HOURS`), not idle-timeout. The login throttle is in memory (reset on restart). Data is **not** separated per user or team: every signed-in user sees every capture.
+**no SCIM provisioning, no LDAP password-bind sign-in, and no password expiry or history**. HTTPS and TOTP two-step verification exist but are **optional**: nothing forces a user to enrol, TOTP secrets are stored unencrypted in the database, and an administrator can reset anyone's second factor. Sessions are fixed-length (`NETSHIELD_SESSION_HOURS`), not idle-timeout. The per-address login throttle is in memory (reset on restart); the account lock it leads to is stored on the user row and survives a restart. Data is **not** separated per user or team: every signed-in user sees every capture.
 - Live capture: Linux only (`AF_PACKET`), one capture at a time, needs `CAP_NET_RAW` or a sudo prefix, tested only on loopback as root (with privilege drop) in the sandbox. Not tested on physical interfaces, other kernels, or as a non-root user with file capabilities.
 - Retention purge runs at startup or on demand, not continuously.
 - The frontend is hand-written vanilla JavaScript with SVG charts and a simple force layout; it is tested in Chromium only, and the map is meant for hundreds, not tens of thousands, of nodes (the API caps edges).
 
 ## Platform
 
-Developed and tested only on Python 3.13 on Linux. Python 3.11/3.12 are the intended minimum but were **not tested**.
+Supported minimum Python 3.11, developed on 3.13; every measurement in COVERAGE.md and EVALUATION.md was taken on **3.10.12** on Linux, which is also what the CI workflow pins, and the container image is `python:3.13-slim`. 3.11 and 3.12 have not been tested on their own.
 
 ## Docker
 
@@ -59,7 +59,7 @@ The Dockerfiles and Compose file were **never built or run** (no Docker daemon w
 
 ## Tooling not used
 
-FastAPI, SQLAlchemy, Scapy, React, Vite, TypeScript, Cytoscape.js, Recharts, Ruff, ESLint and Prettier were not available and could not be installed in the build environment, so equivalents were written or substituted (see ARCHITECTURE.md). No ruff/ESLint/Prettier linting was run; mypy (0 errors) and `node --check` were. `package-lock.json` exists but the frontend has no dependencies.
+FastAPI, SQLAlchemy, Scapy, React, Vite, TypeScript, Cytoscape.js, Recharts, ESLint and Prettier were not available and could not be installed in the build environment, so equivalents were written or substituted (see ARCHITECTURE.md). Ruff is pinned in `backend/requirements-dev.txt` and runs in CI; no ESLint or Prettier linting is run, and `node --check` covers the frontend's syntax. `make typecheck` runs mypy, which the pinned development dependencies do not include. `package-lock.json` exists but the frontend has no dependencies.
 
 ## Limits of the additions made in this build
 

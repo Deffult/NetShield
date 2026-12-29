@@ -9,7 +9,7 @@ Generated from `docs/evaluation_results.json` (2026-12-27 21:56:00 UTC) by `scri
 - Near-perfect scores on the in-distribution scenarios mean the rules do what they were designed to do on these shapes. The *evasion probes* further down are the more informative part: they show where detection fails.
 - Risk and confidence scores are heuristic and **not calibrated probabilities**.
 
-This run was made after the last change to parsing, rules, scoring and correlation (including the v4 passes for split exfiltration, slow brute force / lateral movement, jittered beacons and low-rate DNS). Later changes only touched documentation and the UI.
+This run was made after the last change to parsing, rules, scoring and correlation (including the v4 passes for split exfiltration, slow brute force / lateral movement, jittered beacons and low-rate DNS). Nine rules have been added since it ran (NS-R015, NS-R018, NS-R019, NS-R022 to NS-R026 and NS-X003), and this run does not measure them: the per-rule figures below cover the 20 rules that existed when it ran.
 
 ## Method
 
@@ -140,7 +140,7 @@ These are listed as found, not tuned away. If a rule named here was not changed 
 
 ```
 cd backend
-python -m app.evaluation.evaluate --seeds 701-720 --out ../docs/evaluation_results.json
+python -m app.evaluation.evaluate --seeds 501-520 --out ../docs/evaluation_results.json
 python ../scripts/make_evaluation_md.py
 ```
 

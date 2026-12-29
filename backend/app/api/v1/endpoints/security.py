@@ -22,7 +22,7 @@ def security_model(request: Request) -> dict[str, Any]:
             {"name": "Server to third parties", "detail": "Only what an administrator configures: notification webhooks, syslog collectors, TAXII servers, ticketing APIs. No telemetry leaves the host by default."},
         ],
         "protected": [
-            "Passwords are bcrypt hashes; session tokens are stored as SHA-256 digests, never in clear.",
+            "Passwords are scrypt hashes; session tokens are stored as SHA-256 digests, never in clear.",
             "Stored secrets (webhook signing secrets, SMTP passwords, TAXII passwords, ticket tokens, TOTP seeds, the OIDC client secret) are sealed with AES-256-GCM.",
             "Every route enforces a minimum role server-side, and project reads are restricted in SQL by project membership.",
             "Failed sign-ins lock the account (5 failures, 15 minutes, stored in the database) and are audited.",

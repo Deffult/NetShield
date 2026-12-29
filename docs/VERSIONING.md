@@ -20,7 +20,6 @@ NetShield uses [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. 
    never edits one that has shipped. Editing a shipped migration makes the runner refuse to start (`MigrationDrift`),
    and a database migrated by a newer build is refused with `MigrationDowngrade` for the same reason: the code and
    the schema must agree about which migrations exist.
-   because databases in the field would silently disagree with the code.
 2. **An upgrade is applied by starting the new version.** `init_schema()` runs the pending migrations on boot. A release
    notes in this changelog whether a backup is required first.
 3. **Every release states its tests.** The changelog entry names the suite result (collected, passed, skipped) rather

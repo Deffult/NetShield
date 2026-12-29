@@ -21,8 +21,8 @@ rather than implying the network is clean.
   forces a password change before anything else works.
 * **Lockout** is automatic: 5 failed sign-ins lock the account for 15 minutes. An admin can clear it.
 * **Sessions** can be listed and revoked per user, and a user can sign out everywhere.
-* **Password reset** is not self-service: there is no email loop, and recovery needs filesystem access (see
-  [INSTALLATION.md](INSTALLATION.md)).
+* **Password reset** is not self-service: there is no email loop. An administrator sets another account's password with
+  `PATCH /api/v1/users/{id}` `{"password": "..."}`.
 * **Second factor** is TOTP with recovery codes, enabled per account.
 
 ## Single sign-on with OpenID Connect
@@ -549,7 +549,7 @@ address-bearing field fails the test rather than leaking silently.
 
 ## Integrations
 
-SMTP for email notifications, ticketing (Jira, ServiceNow, GitHub issues), and threat-intelligence feeds for indicators.
+SMTP for email notifications, ticketing (Jira, Slack, or a generic JSON webhook), and threat-intelligence feeds for indicators.
 Credentials are sealed at rest with AES-256-GCM under the deployment key and are never returned by the API. Every send is
 recorded in the audit log.
 

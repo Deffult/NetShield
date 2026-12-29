@@ -1,6 +1,6 @@
 # What was added to NetShield since the base commit
 
-Everything below was added on top of commit `fa0e094` (111 commits). One line per item: what it does, and the test file
+Everything below was added on top of commit `fa0e094` (112 commits). One line per item: what it does, and the test file
 that proves it. Test files are under `backend/tests/` unless the path says otherwise.
 
 Two notes before the list, because they decide how much the rest is worth:
@@ -47,13 +47,13 @@ Two notes before the list, because they decide how much the rest is worth:
 - **NS-R016 lateral-movement paths over SMB/RDP/WinRM**, with the hop evidence that makes the path - `test_lateral_path.py`
 - **NS-R017 scan-type classification**, with the flags that decided the classification - `test_scan_class.py`
 - **NS-R018 file-transfer detection** and **NS-R019 authentication-protocol anomalies** - `test_file_transfer_auth.py`
-- **NS-R020 behavioural deviation** from a stored per-host baseline - `test_device_drift.py`
-- **NS-R021 beacon periodicity** (interval regularity, not just volume) - `test_periodicity_dns.py`
-- **NS-R022 DNS tunnelling**, judged by name shape and volume together - `test_periodicity_dns.py`
+- **NS-R020 device behaviour drift** from a stored per-host baseline - `test_device_drift.py`
+- **NS-R012 beacon periodicity** (interval regularity, not just volume) - `test_periodicity_dns.py`
+- **NS-R013 DNS tunnelling**, judged by name shape and volume together - `test_periodicity_dns.py`
 - **NS-R023 ICMP tunnelling**, judged by payload size and cadence together - `test_icmp_tunnel.py`
 - **NS-R024 UDP reflection and amplification**, reported as two directions (reflector abused, victim targeted) - `test_amplification.py`
 - **NS-R025 rogue DHCP server** (transaction conflict or a known-servers list) and **NS-R026 DHCP starvation / rapid lease change / NAK burst** - `test_dhcp_anomaly.py`
-- **NS-R013 cloud instance metadata access** - `test_cloud_metadata_rule.py`
+- **NS-R022 cloud instance metadata access** - `test_cloud_metadata_rule.py`
 - **An explicit ATT&CK mapping decision for every shipped rule**, including rules deliberately left unmapped - `test_mitre.py`
 - **Declared rule dependencies**, evaluated in dependency order, with an impossible declaration failing loudly - `test_rule_dependencies.py`
 - **Suppressions with a reason, an author and an expiry that ends them by itself** - `test_suppressions.py`
@@ -179,8 +179,12 @@ caddy validate --config deploy/reverse-proxy/Caddyfile
 traefik --configFile deploy/reverse-proxy/traefik.yml
 ```
 
-**#188 - Install guide for three environments.** The native install path is verified end to end. The Docker and
-Kubernetes paths are documented but were not executed, for the same reason as #116:
+**#188 - Install guide for three environments.** The native install path is verified only as far as the runtime: the
+offline bundle installs into a fresh virtualenv inside `unshare -rn` and the installed package imports
+(`backend/tests/test_offline_install.py`). `install.sh` itself was syntax-checked and run with `--dry-run`; the service
+user, the systemd unit and starting the service were never executed here, so treat the first real run of `install.sh`
+as the test of those steps. The Docker and Kubernetes paths are documented but were not executed, for the same reason
+as #116:
 
 ```
 docker compose up -d && kubectl apply -f deploy/kubernetes/netshield.yaml

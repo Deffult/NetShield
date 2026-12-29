@@ -1,13 +1,13 @@
-# Sign-in: what exists today, and the path to SSO / LDAP
+# Sign-in: local accounts, OIDC, SAML 2.0 and LDAP group import
 
-This page exists so nobody buys NetShield expecting federation it does not have. It states exactly what is
-implemented, what is not, and where a directory integration plugs in.
+This page states exactly what sign-in NetShield ships today - local accounts, OpenID Connect and SAML 2.0, plus LDAP
+group import - what it deliberately does not do, and where a directory password-bind integration would plug in.
 
 ## What is implemented (and tested)
 
-- **Local accounts** with bcrypt-hashed passwords (`app/core/security.py: hash_password`), created by an
-  administrator or bootstrapped on first start from `NETSHIELD_ADMIN_PASSWORD` (or a generated password written to
-  `initial_admin_password.txt`, mode 0600, that must be changed at first sign-in).
+- **Local accounts** with scrypt-hashed passwords (`app/core/security.py: hash_password`, n=2^14, r=8, p=1), created
+  by an administrator or bootstrapped on first start from `NETSHIELD_ADMIN_PASSWORD` (or a generated password written
+  to `initial_admin_password.txt`, mode 0600, that must be changed at first sign-in).
 - **Roles**: `viewer`, `analyst`, `admin`, enforced server-side on **every** route by the guard in
   `app/api/v1/common.py: authorize`, using each route's declared minimum role. Two tests walk the whole route
   registry: `tests/test_membership_sessions.py::test_every_non_public_route_rejects_an_anonymous_request`,

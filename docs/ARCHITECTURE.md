@@ -4,7 +4,7 @@ NetShield is a **modular monolith**: one Python process (Starlette + uvicorn) se
 
 ```
 PCAP/PCAPNG upload ─┐                              ┌─> flows, devices, buckets ─┐
-                    ├─> pcapio -> parser -> Packet ─> FlowTable -> AnalysisContext ─> rules (R001-R006, B001)
+                    ├─> pcapio -> parser -> Packet ─> FlowTable -> AnalysisContext ─> rules (all 29 shipped)
 Live capture helper ┘   (reader)  (never raises)    (bounded)       (windows, DNS, ARP)        │
  (separate process, PCAP file)                                                                 v
                                    SQLite <── persist (one transaction) <── scoring <── correlation -> incidents
@@ -20,7 +20,7 @@ Live capture helper ┘   (reader)  (never raises)    (bounded)       (windows, 
 | `core/totp.py` | RFC 6238 TOTP (standard library only) used by the optional second factor in `services/auth.py`. |
 | `database/db.py` | Schema, per-thread connections, WAL, foreign keys, `transaction()` (BEGIN IMMEDIATE), audit log. |
 | `processing/` | `pcapio` (streaming pcap/pcapng reader, classic pcap writer), `parser` (Ethernet/VLAN/SLL/NULL/RAW, IPv4/IPv6, TCP/UDP/ICMP/ICMPv6/ARP, DNS questions; counts malformed/duplicate/unsupported frames instead of raising), `flow_extractor` (bidirectional flows, idle/active timeouts, capped table), `normalizer`, `protocol_metadata`. |
-| `detection/` | `context` (windows, DNS and ARP events), `rules/*` (eleven rules + imported-alert rules + behavioural deviation), `baseline` (median/MAD, persisted per-device baselines), `scoring`, `correlation`, `engine`. |
+| `detection/` | `context` (windows, DNS and ARP events), `rules/*` (the network, imported-alert and behavioural rules, one module per family), `baseline` (median/MAD, persisted per-device baselines), `scoring`, `correlation`, `engine`. |
 | `investigation/` | Incident assembly, evidence selection, timeline. |
 | `collectors/` | `filters` (safe filter grammar), `interfaces`, `pcap` (upload validation and safe storage), `capture_helper` (privileged helper, separate process), `live` (supervisor). |
 | `services/` | `analysis` (background jobs, cancellation, transactional persistence, rolling analysis of running captures), `auth` (users, sessions, TOTP), `notify` (webhook/syslog/email), `container` (wiring, retention, the escalation sweep timer, shutdown), `scheduler` (the interval timers shared by retention and the escalation sweep). |
@@ -50,6 +50,6 @@ A dependency-free single-page app in `frontend/` (no build step): `js/main.js` (
 | SQLAlchemy | stdlib `sqlite3` with an explicit schema | Same. |
 | Scapy | Own pcap/pcapng reader and protocol parser | Same; also keeps the parser bounded and testable. |
 | React, Vite, TypeScript, Cytoscape.js, Recharts | Vanilla ES modules, SVG | Same; none could be installed. |
-| React Testing Library, ESLint, Prettier, Ruff | Playwright browser tests; `node --check`; mypy | Same. |
+| React Testing Library, ESLint, Prettier | Playwright browser tests; `node --check`; mypy; ruff (pinned and run in CI) | Same, except ruff, which is installed and used as the linter. |
 
 Nothing here is a hidden fallback: each deviation is a conscious replacement documented in this file.

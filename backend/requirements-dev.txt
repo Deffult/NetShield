@@ -1,4 +1,7 @@
 # Development and CI dependencies, pinned like the runtime ones.
+# The runtime set comes first: `make install` installs only this file, so without
+# the line below `make install && make run` fails on a clean checkout.
+-r requirements.txt
 pytest==9.1.1
 pytest-asyncio==1.2.0
 playwright==1.56.0

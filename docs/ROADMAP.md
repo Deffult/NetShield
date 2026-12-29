@@ -241,7 +241,7 @@ Where two candidate items overlapped, they were merged into one line and the mer
 
 ## J. Documentation and quality (188-200)
 
-188. **Install guide for three environments** - native, Docker and Kubernetes, each ending in a verified sign-in. `P1` `M` — **partial** - backend/tests/test_deploy_assets.py (native install verified; the Docker and Kubernetes paths were not executed)
+188. **Install guide for three environments** - native, Docker and Kubernetes, each ending in a verified sign-in. `P1` `M` — **partial** - backend/tests/test_deploy_assets.py (the native install is verified as far as the runtime - the offline bundle installs into a fresh virtualenv with the network removed and the package imports - while install.sh was only syntax-checked and dry-run, so the service user, the systemd unit and starting the service were never executed; the Docker and Kubernetes paths were not executed)
 189. **Administrator guide** - users, roles, projects, retention, backups, upgrades and where the logs are. `P1` `M` — **done** - backend/tests/test_docs_set.py
 190. **Operator runbook** - what to do when a capture fails, the worker dies, the disk fills, the database is locked, or a certificate expires. `P1` `M` — **done** - backend/tests/test_docs_set.py
 191. **API reference generated from the route registry** - request and response shapes, auth, errors, pagination, kept current by a test. `P1` `M` — **done** - backend/tests/test_docs_set.py

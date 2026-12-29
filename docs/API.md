@@ -196,6 +196,13 @@ Base path: `/api/v1`. Bodies are JSON unless noted. Every endpoint except those 
 | GET | `/api/v1/reports` | List generated reports | Reports | viewer |
 | GET | `/api/v1/reports/{id}` | Report metadata | Reports | viewer |
 | GET | `/api/v1/reports/{id}/download` | Download a report (add ?inline=1 to view/print in the browser) | Reports | viewer |
+| POST | `/api/v1/saml/acs` | Consume an assertion posted by the identity provider: verify it, spend its request id, start a session | Auth | public |
+| GET | `/api/v1/saml/config` | The SAML identity provider's configuration, as an administrator sees it | Auth | admin |
+| PUT | `/api/v1/saml/config` | Configure the SAML identity provider, its attribute and the role map | Auth | admin |
+| DELETE | `/api/v1/saml/config` | Remove the SAML identity provider and every pending sign-in attempt | Auth | admin |
+| GET | `/api/v1/saml/login` | Start a SAML sign-in: redirects to the identity provider and sets the browser binding cookie | Auth | public |
+| GET | `/api/v1/saml/metadata` | The service provider metadata to hand to the identity provider | Auth | public |
+| GET | `/api/v1/saml/provider` | Whether SAML single sign-on is configured, for a sign-in page (no configuration detail) | Auth | public |
 | GET | `/api/v1/search` | Search findings, incidents, analyst notes and indicators in one call (filters: q, kinds, project_id, limit) | Search | viewer |
 | GET | `/api/v1/security/model` | The security model: what NetShield protects, what it does not, and where the boundaries are | System | viewer |
 | POST | `/api/v1/security/reseal` | Re-seal every stored secret with the current key (run after rotating NETSHIELD_SECRET_KEY) | System | admin |
@@ -203,6 +210,8 @@ Base path: `/api/v1`. Bodies are JSON unless noted. Every endpoint except those 
 | PATCH | `/api/v1/sensor-health` | How long a feed may be silent before it is stale, and how often that is checked (admin) | System | admin |
 | GET | `/api/v1/settings` | Application settings and effective runtime limits | System | viewer |
 | PATCH | `/api/v1/settings` | Update live-capture defaults, data retention and how often the escalation sweep runs | System | admin |
+| GET | `/api/v1/setup` | First-run setup: which steps remain, and what a wizard cannot change | System | admin |
+| POST | `/api/v1/setup/sample` | Analyse a bundled sample capture (the last step of first-run setup) | System | admin |
 | GET | `/api/v1/sla/policy` | Response targets per severity, in minutes | Triage | viewer |
 | PUT | `/api/v1/sla/policy` | Set the response target per severity, in minutes | Triage | admin |
 | GET | `/api/v1/sla/status` | Every incident's SLA state, worst first: computed from the stored deadline when you ask | Triage | viewer |

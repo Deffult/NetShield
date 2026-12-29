@@ -44,8 +44,11 @@ jobs do not count against the limit: the limit is about waiting work, not about 
   one database file are safe for claiming (the transaction serialises the select and the update) but there is no
   cross-process fairness: nothing stops one process from claiming most of the work.
 * There is no dead-letter queue. A job that exhausts its attempts stays in `analysis_jobs` with `status='failed'` and a
-  reason; there is no separate table, no replay command, and no alerting on depth or on repeated failures.
-* `queue.depth()` reports queued and running counts for the diagnostics endpoint, but nothing exports queue depth as a
-  metric series yet, so there is no dashboard or alert on a growing backlog.
+  reason; there is no separate table. `POST /api/v1/analysis/{job_id}/replay` puts it back in the queue with a fresh
+  attempt count and writes a `queue.replay` audit row. Nothing alerts on repeated failures.
+* `queue.depth()` reports queued and running counts for the diagnostics endpoint, and `GET /api/v1/metrics` exports them:
+  `netshield_analysis_queue_depth{state=...}` per state, `netshield_analysis_queue_oldest_waiting_seconds` for the oldest
+  queued job, and `netshield_analysis_queue_failed` for the failed count. The Grafana dashboard in `deploy/grafana/`
+  draws them. Nothing alerts on a growing backlog by itself; the alert rule is the operator's to write.
 * Cancellation is cooperative: it sets a flag the pipeline checks between stages, so a cancel during a single long
   stage takes effect at the next checkpoint, not instantly.
