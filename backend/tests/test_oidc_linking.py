@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.jwt import b64url_encode
 
 from conftest import ADMIN_PASSWORD
 from test_oidc import CLIENT_ID, A, callback, configure, flow_nonce, id_token, start_flow  # noqa: F401 - fixtures live there

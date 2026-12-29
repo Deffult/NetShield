@@ -1,7 +1,6 @@
 """Security hardening: rate limiting on every API route, secure headers, and the security model page."""
 from __future__ import annotations
 
-import pytest
 
 A = "/api/v1"
 

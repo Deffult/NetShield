@@ -1,7 +1,6 @@
 """The audit log: read-only, filterable, and impossible to edit from the application."""
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from starlette.requests import Request

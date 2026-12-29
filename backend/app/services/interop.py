@@ -16,10 +16,9 @@ Nothing here is generated prose: every object is built from stored facts, and th
 """
 from __future__ import annotations
 
-import hashlib
 import time
 import uuid
-from typing import Any, Iterable
+from typing import Any
 
 from ..core.config import VERSION
 from ..database.db import Database, loads
@@ -114,7 +113,6 @@ def sigma_rules(db: Database) -> tuple[list[dict[str, Any]], list[dict[str, Any]
     exported: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
     for rule in sorted(RULES_BY_ID.values(), key=lambda r: r.id):
-        meta = {"id": rule.id, "name": rule.name, "category": rule.category, "severity": rule.severity, "description": rule.description, "limitations": rule.limitations}
         if rule.id in SIGMA_MAP:
             m = SIGMA_MAP[rule.id]
             doc = {

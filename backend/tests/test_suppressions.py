@@ -59,7 +59,7 @@ def test_an_expired_suppression_stops_suppressing_by_itself(server, scenario_dir
 
 
 def test_a_reason_and_an_author_are_required_and_recorded(server, scenario_dir):
-    cid = _capture(server, scenario_dir)
+    _capture(server, scenario_dir)
     db = server.app.state.svc.db
     st, out, _ = server.request("POST", f"{A}/suppressions", {"scope": "rule", "rule_id": "NS-R001", "reason": "no"})
     assert st == 422 and "reason" in json.dumps(out), out

@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from starlette.requests import Request
 
 from ....services import regression
-from ..common import ApiError, not_found, qint, qstr, route, services
+from ..common import ApiError, not_found, qint, route, services
 
 
 class SnapshotBody(BaseModel):

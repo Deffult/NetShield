@@ -67,16 +67,16 @@ class _Parser:
         left = self.term()
         while self.peek() == "or":
             self.take()
-            l, r = left, self.term()
-            left = (lambda a, b: lambda p: a(p) or b(p))(l, r)
+            lhs, rhs = left, self.term()
+            left = (lambda a, b: lambda p: a(p) or b(p))(lhs, rhs)
         return left
 
     def term(self) -> Pred:
         left = self.factor()
         while self.peek() == "and":
             self.take()
-            l, r = left, self.factor()
-            left = (lambda a, b: lambda p: a(p) and b(p))(l, r)
+            lhs, rhs = left, self.factor()
+            left = (lambda a, b: lambda p: a(p) and b(p))(lhs, rhs)
         return left
 
     def factor(self) -> Pred:
@@ -97,7 +97,8 @@ class _Parser:
         t = self.take()
         if t in ("tcp", "udp", "icmp", "arp"):
             name = t.upper()
-            proto_pred: Pred = lambda p: p.proto == name or (name == "ICMP" and p.proto == "ICMPv6")
+            def proto_pred(p: Packet) -> bool:
+                return p.proto == name or (name == "ICMP" and p.proto == "ICMPv6")
             if self.peek() in ("port", "host", "src", "dst", "net"):  # BPF shorthand: "udp port 53" == "udp and port 53"
                 qualifier = self.primitive()
                 return lambda p: proto_pred(p) and qualifier(p)

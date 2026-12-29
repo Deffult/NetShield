@@ -4,12 +4,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from app.core.config import Settings
-from app.detection.engine import run_detection
 from app.detection.tls_history import current_fingerprints, server_key
 from app.processing.pcapio import PcapWriter
 from app.services.pipeline import process_capture
 from app.testdata import generator as g
-from app.testdata.generator import SCENARIOS, write_scenario
 
 A = "/api/v1"
 T0 = g.T0

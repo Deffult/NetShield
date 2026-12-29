@@ -89,7 +89,7 @@ def build_incident(group: Group, category_by_rule: dict[str, str]) -> dict[str, 
                 recs.append(r)
     summary = (
         f"{len(fs)} finding(s) from {len(sources)} detection source(s) ({', '.join(sources)}) about {who} between the first and last observation. "
-        + (f"Independent rule-based and behavioural evidence agree. " if len(sources) > 1 else "Single detection source; treat as an indicator, not a confirmed attack. ")
+        + ("Independent rule-based and behavioural evidence agree. " if len(sources) > 1 else "Single detection source; treat as an indicator, not a confirmed attack. ")
         + "Scores are heuristic."
     )
     return {

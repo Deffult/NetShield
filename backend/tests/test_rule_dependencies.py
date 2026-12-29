@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from app.core.config import Settings
-from app.detection.engine import (ALL_RULES, ORDERED_RULES, RULES_BY_ID, DependencyError, dependency_graph,
+from app.detection.engine import (ALL_RULES, ORDERED_RULES, DependencyError, dependency_graph,
                                   dependency_order, run_detection)
 from app.detection.rules.base import Rule
 from app.services.analysis import load_enabled_rules, load_rule_config

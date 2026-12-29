@@ -139,7 +139,7 @@ def push(db: Any, target_name: str, finding_id: int | None = None, incident_id: 
     if finding_id is not None:
         row = _finding(db, finding_id)
     elif incident_id is not None:
-        inc = _incident(db, incident_id)
+        _incident(db, incident_id)
         frow = db.one("SELECT * FROM findings WHERE incident_id=? ORDER BY risk_score DESC LIMIT 1", (incident_id,))
         if frow is None:
             raise TicketError(f"incident {incident_id} has no finding to describe")

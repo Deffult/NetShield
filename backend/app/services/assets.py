@@ -10,12 +10,10 @@ overwritten by a refresh: an owner assigned to 10.0.0.14 stays assigned.
 """
 from __future__ import annotations
 
-import json
 import time
 from typing import Any, Iterable
 
 from ..database.db import Database, dumps, loads
-from ..processing.normalizer import ip_scope
 
 CRITICALITIES = ("low", "medium", "high", "critical")
 MAX_TAGS = 12

@@ -9,7 +9,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-import pytest
 
 from app.processing.pcapio import PcapWriter
 from app.testdata import generator as g

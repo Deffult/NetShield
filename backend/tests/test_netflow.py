@@ -1,7 +1,6 @@
 """NetFlow v5 records: the uptime clock, the counters, the flags, and what is refused rather than misread."""
 from __future__ import annotations
 
-import struct
 
 from app.collectors.netflow import V5_HEADER, V5_RECORD, parse_v5
 

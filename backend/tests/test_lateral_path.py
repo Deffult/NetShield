@@ -1,7 +1,6 @@
 """Lateral movement paths (NS-R016): chains of admin hops, and fan-outs named as fan-outs."""
 from __future__ import annotations
 
-import random
 from pathlib import Path
 
 from app.core.config import Settings

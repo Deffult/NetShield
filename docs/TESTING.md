@@ -16,16 +16,15 @@ One full run at commit `062b752`, Python 3.10.12, pytest 9.1.1, from `backend/re
 cd backend && python -m pytest -q -rs
 ```
 
-1083 collected, 1079 passed, 1 failed, 3 skipped, 0 errors. Both browser files ran against a real Chromium. The full run
-takes about seven minutes, longer than one command may run in some sandboxes, so it was measured as eight groups of test
-files and the JUnit counts summed; the per-group counts are in the report that produced this paragraph. The 3 skips are
-the live-capture tests that need `CAP_NET_RAW`; their reasons are printed by `-rs`. The 1 failure is
-`tests/test_roadmap.py::test_every_done_item_names_a_test_file_that_exists_and_holds_a_test`, which rejects the marker on
-roadmap item #116: it is marked done and its marker continues past the two test files with ", and executed by the owner
-on 2026-12-29: ..." and ", and the health route answered on 127.0.0.1:8080. Not covered by the suite", and the marker is
-parsed as a comma-separated list of test files, so both fragments are reported as files that do not exist. Fixing it is
-a one-line edit to that marker: leave the two test paths and move the sentence about the owner's run into the item's
-description.
+1083 collected, 1080 passed, 0 failed, 3 skipped, 0 errors. Both browser files ran against a real Chromium. The full run
+takes about seven minutes, longer than one command may run in some sandboxes, so it was measured in groups of test files
+and the JUnit counts summed. The 3 skips are the live-capture tests that need `CAP_NET_RAW`; their reasons are printed by
+`-rs`. A run on a machine without a Chromium build skips the 39 browser tests as well and reports 1041 passed, 42
+skipped: the same suite, missing an environment rather than passing.
+
+The suite is only half of CI. `ruff check backend/app backend/tests scripts` must also be clean, and every GitHub Actions
+run before 2026-12-29 failed before the tests started, first on a dependency pin and then on lint findings. Both are
+fixed in the tree as it stands.
 
 `make evidence` writes `docs/test-evidence/junit.xml` and `results.json`; `scripts/make_test_report.py` renders
 [TEST_REPORT.md](TEST_REPORT.md) from `results.json` as a separate step. Nothing generates the report by itself.

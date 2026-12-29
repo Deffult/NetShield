@@ -14,7 +14,7 @@ from typing import Any
 
 from ..database.db import Database, dumps, loads
 from ..detection.dsl import CompiledRule, DslError, compile_rule, parse_document, validate
-from ..detection.harness import HarnessResult, resolve_capture, run_on_path, run_rule_source, scenario_names
+from ..detection.harness import HarnessResult, resolve_capture, run_rule_source, scenario_names
 
 MAX_RULES = 200
 

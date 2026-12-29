@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from starlette.requests import Request
 
 from ....detection.ioc_norm import guess_kind, normalize
-from ....collectors.threat_feeds import FORMATS, MAX_ENTRIES, parse as parse_feed
+from ....collectors.threat_feeds import parse as parse_feed
 from ..common import ApiError, Query, paged, qint, qstr, route, services
 
 MAX_IOCS = 50_000

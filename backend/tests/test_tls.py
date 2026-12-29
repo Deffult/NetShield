@@ -5,7 +5,6 @@ import random
 import struct
 from pathlib import Path
 
-import pytest
 
 from app.processing.tls import ja3_hash, parse_client_hello
 from app.testdata.generator import TLS_PROFILES, client_hello

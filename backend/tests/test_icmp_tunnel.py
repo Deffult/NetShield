@@ -112,7 +112,7 @@ def test_the_payload_derivation_matches_what_was_constructed():
     payload = b"\x08\x00\x00\x00\x00\x01\x00\x01" + b"A" * 120  # ICMP echo, 120 bytes of payload
     b.ip_pkt(T0 + 1, g.host_mac(14), g.host_mac(20), g.host_ip(14), g.host_ip(20), 1, payload)
     ctx = AnalysisContext(window_seconds=10)
-    for pkt in parse_stream(read_packets(str(_write(tmp_path := Path("/tmp/icmp-derive"), b)), ReaderStats()), ParseStats()):
+    for pkt in parse_stream(read_packets(str(_write(Path("/tmp/icmp-derive"), b)), ReaderStats()), ParseStats()):
         ctx.add_packet(pkt)
     icmp = [e for e in ctx.icmp if e.icmp_type == 8]
     assert icmp, "the constructed echo request did not reach the context"

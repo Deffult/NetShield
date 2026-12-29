@@ -151,7 +151,6 @@ def test_note_author_cannot_be_spoofed(server, admin, scenario_dir: Path):
 
 def test_audit_log_records_the_real_user(server, admin):
     analyst = make_user(admin, "alan", "analyst")
-    iid_cap = None
     assert analyst.request("POST", f"{A}/projects", {"name": "audited"})[0] == 201
     logs = admin.get(f"{A}/audit-logs?page_size=50")[1]["items"]
     mine = [x for x in logs if x["action"].startswith("project")]

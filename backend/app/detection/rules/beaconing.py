@@ -7,7 +7,7 @@ from typing import Any
 
 from ...processing.normalizer import ip_scope
 from ..context import AnalysisContext
-from ..scoring import clamp, magnitude
+from ..scoring import clamp
 from .base import Finding, Rule, indicator
 
 

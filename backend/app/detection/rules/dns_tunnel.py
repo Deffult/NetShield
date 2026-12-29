@@ -17,7 +17,6 @@ an analyst can decide whether they are looking at a tunnel, a security product o
 """
 from __future__ import annotations
 
-import math
 from collections import Counter, defaultdict
 from typing import Any
 
@@ -32,11 +31,11 @@ TUNNEL_QTYPES = {10: "NULL", 16: "TXT", 99: "SPF", 255: "ANY"}
 
 def encoded_bytes(qname: str, base: str) -> int:
     """Bytes carried in the labels that are not part of the registrable domain (the tunnel's payload estimate)."""
-    labels = [l for l in qname.rstrip(".").split(".") if l]
-    base_labels = [l for l in base.rstrip(".").split(".") if l]
+    labels = [label for label in qname.rstrip(".").split(".") if label]
+    base_labels = [label for label in base.rstrip(".").split(".") if label]
     if len(labels) <= len(base_labels):
         return 0
-    return sum(len(l) for l in labels[: len(labels) - len(base_labels)])
+    return sum(len(label) for label in labels[: len(labels) - len(base_labels)])
 
 
 class DnsTunnel(Rule):
@@ -78,8 +77,8 @@ class DnsTunnel(Rule):
             if payload < p["min_encoded_bytes"]:
                 continue
             labels = [q.qname.split(".")[0] for q in qs]
-            mean_entropy = sum(shannon_entropy(l) for l in labels) / len(labels)
-            long_share = sum(1 for l in labels if len(l) >= p["min_label_length"]) / len(labels)
+            mean_entropy = sum(shannon_entropy(label) for label in labels) / len(labels)
+            long_share = sum(1 for label in labels if len(label) >= p["min_label_length"]) / len(labels)
             qtypes = Counter(q.qtype for q in qs)
             tunnel_qtype_share = sum(v for k, v in qtypes.items() if k in TUNNEL_QTYPES) / len(qs)
             resp = responses.get((src, base), Counter())

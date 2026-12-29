@@ -11,7 +11,7 @@ identically: idle timeout, active timeout, and a hard cap on concurrently tracke
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable
 
 from .normalizer import Packet, flags_to_str

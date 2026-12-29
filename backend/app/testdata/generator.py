@@ -80,7 +80,7 @@ def udp(sport: int, dport: int, payload: bytes) -> bytes:
 def dns_msg(tid: int, qname: str, qtype: int = 1, response: bool = False, rcode: int = 0, answer_ip: str | None = None) -> bytes:
     flags = 0x0100 | (0x8000 if response else 0) | rcode
     an = 1 if (response and answer_ip and rcode == 0) else 0
-    q = b"".join(bytes([len(l)]) + l.encode() for l in qname.split(".")) + b"\0" + struct.pack("!HH", qtype, 1)
+    q = b"".join(bytes([len(label)]) + label.encode() for label in qname.split(".")) + b"\0" + struct.pack("!HH", qtype, 1)
     msg = struct.pack("!HHHHHH", tid, flags, 1, an, 0, 0) + q
     if an:
         msg += b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 60, 4) + _ip(answer_ip)  # type: ignore[arg-type]
@@ -189,12 +189,24 @@ class Builder:
         def s(flags: int, payload: int = 0) -> None:
             self.ip_pkt(t, server_mac, cmac, server_ip, cip, 6, tcp(dport, sp, flags, sseq, seq + 1, bytes(payload)))
 
-        c(SYN); t += rtt; s(SYN | ACK); t += rtt / 2; c(ACK)
+        c(SYN)
+        t += rtt
+        s(SYN | ACK)
+        t += rtt / 2
+        c(ACK)
         for k in range(exchanges):
-            t += self.rng.uniform(0.005, 0.05); c(PSH | ACK, first_payload if (k == 0 and first_payload) else req)
-            t += rtt; s(PSH | ACK, resp)
-            t += rtt / 2; c(ACK)
-        t += 0.01; c(FIN | ACK); t += rtt; s(FIN | ACK); t += rtt / 2; c(ACK)
+            t += self.rng.uniform(0.005, 0.05)
+            c(PSH | ACK, first_payload if (k == 0 and first_payload) else req)
+            t += rtt
+            s(PSH | ACK, resp)
+            t += rtt / 2
+            c(ACK)
+        t += 0.01
+        c(FIN | ACK)
+        t += rtt
+        s(FIN | ACK)
+        t += rtt / 2
+        c(ACK)
         return t
 
     def dns_lookup(self, ts: float, cn: int, qname: str, rcode: int = 0, resolver: str = RESOLVER_IP, rmac: str = RESOLVER_MAC, qtype: int = 1) -> float:
@@ -448,7 +460,7 @@ def s_slow_scan(seed: int) -> Scenario:
 
 def s_arp_attacker_first(seed: int) -> Scenario:
     b = Builder(seed)
-    atk, rogue = 15, host_mac(15)
+    rogue = host_mac(15)
     for k in range(6):  # the attacker is already poisoning when the capture starts: its claims are the FIRST bindings seen
         for victim in (10, 11, 12):
             b.add(T0 + 0.01 * k + 0.001 * victim, eth(rogue, host_mac(victim), 0x0806, arp(2, rogue, GATEWAY_IP, host_mac(victim), host_ip(victim))))

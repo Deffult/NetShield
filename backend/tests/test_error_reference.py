@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
 
 A = "/api/v1"
 ROOT = Path(__file__).resolve().parents[2]

@@ -16,14 +16,13 @@ change that happened between two captures where the host never spoke to that ser
 from __future__ import annotations
 
 import time
-from collections import defaultdict
 from typing import Any
 
 from ..database.db import Database, dumps, loads
 from ..processing.normalizer import ip_scope
 from .context import AnalysisContext
 from .rules.base import Finding, Rule, indicator
-from .scoring import clamp, temporal_consistency
+from .scoring import temporal_consistency
 
 
 def server_key(dst: str, sni: str) -> str:

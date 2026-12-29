@@ -6,7 +6,6 @@ So every must-catch has a must-not-flag beside it, and each mutation has to fail
 """
 from __future__ import annotations
 
-import pytest
 
 from app.detection.context import AnalysisContext
 from app.detection.engine import RULES_BY_ID, run_detection

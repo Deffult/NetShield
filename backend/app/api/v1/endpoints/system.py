@@ -5,7 +5,6 @@ from __future__ import annotations
 import html
 import os
 import platform
-import time
 from typing import Any
 
 from pydantic import BaseModel, Field

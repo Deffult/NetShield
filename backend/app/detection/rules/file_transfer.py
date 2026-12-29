@@ -106,7 +106,7 @@ class FileTransfer(Rule):
                 self.id, f"{proto} {direction} from {client} to {server}", client, client, [server],
                 min(g["times"]), max(g["times"]),
                 f"{client} {direction}ed {total / 1e6:.2f} MB with {server} over {proto} in {g['flows']} flow(s)"
-                + (f", crossing the perimeter" if external else "")
+                + (", crossing the perimeter" if external else "")
                 + ". No file names, counts or hashes: the pipeline aggregates flows and does not reassemble file payloads.",
                 {"indicators": inds, "metrics": {"protocol": proto, "direction": direction, "bytes": total, "flows": g["flows"],
                                                  "client": client, "server": server, "external": external,

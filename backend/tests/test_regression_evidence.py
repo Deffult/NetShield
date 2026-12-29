@@ -2,11 +2,9 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
-import pytest
 
-from app.services import evidence, regression
+from app.services import evidence
 
 A = "/api/v1"
 
@@ -25,7 +23,6 @@ def test_baseline_then_compare_reports_no_change(server, scenario_dir):
 
 
 def test_compare_detects_a_rule_that_stopped_firing(server, scenario_dir, monkeypatch):
-    from app.detection.engine import ALL_RULES
     from app.detection.rules.scans import PortScan
 
     cap, _ = server.analyze_file(scenario_dir / "02_port_scan.pcap")

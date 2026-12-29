@@ -11,7 +11,6 @@ from ....database.db import dumps, loads
 from ....detection.engine import ALL_RULES, RULES_BY_ID
 from ....detection.mitre import coverage, techniques_for
 from ....investigation.evidence import finding_row, flow_row
-from ....processing.normalizer import ip_scope
 from ....services.analysis import load_rule_config
 from ....services import membership
 from ..common import ApiError, Query, not_found, paged, path_id, qfloat, qint, qstr, route, services

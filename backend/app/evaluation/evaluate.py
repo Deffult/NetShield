@@ -79,15 +79,19 @@ def evaluate(seeds: list[int], workdir: str) -> dict[str, Any]:
                 truth = dev in sc.malicious
                 pred = dev in flagged
                 if truth and pred:
-                    tp += 1; s["tp"] += 1
+                    tp += 1
+                    s["tp"] += 1
                 elif truth:
-                    fn += 1; s["fn"] += 1
+                    fn += 1
+                    s["fn"] += 1
                     fn_detail.append({"scenario": name, "seed": seed, "device": dev, "expected": sc.malicious[dev]})
                 elif pred:
-                    fp += 1; s["fp"] += 1
+                    fp += 1
+                    s["fp"] += 1
                     fp_detail.append({"scenario": name, "seed": seed, "device": dev, "rules": sorted(flagged[dev])})
                 else:
-                    tn += 1; s["tn"] += 1
+                    tn += 1
+                    s["tn"] += 1
                 if truth:
                     for rid in sc.malicious[dev]:
                         hit = rid in flagged.get(dev, set())
@@ -138,7 +142,6 @@ def scale_test(workdir: str, n_packets: int = 1_000_000) -> dict[str, Any]:
     tracemalloc.stop()
     os.unlink(path)
     # un-instrumented timing (tracemalloc slows Python substantially)
-    write_path = path
     return {"packets": n_packets, "file_mb": round(size / 1e6, 1), "flows": len(res.ctx.flows), "findings": len(det.findings),
             "instrumented_seconds_total": round(t_all, 2), "instrumented_seconds_pipeline": round(t_parse, 2),
             "tracemalloc_peak_mb": round(peak / 1e6, 1), "process_max_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1), "note": "timing here includes tracemalloc overhead; see throughput in the scenario run for un-instrumented speed"}

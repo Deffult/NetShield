@@ -1,7 +1,6 @@
 """Interoperability exports: Sigma, STIX 2.1 and syslog/CEF."""
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from starlette.requests import Request
@@ -39,7 +38,6 @@ def export_stix(request: Request) -> JSONResponse:
 def export_syslog(request: Request) -> PlainTextResponse:
     svc = services(request)
     cap, proj = qint(request, "capture_id"), qint(request, "project_id")
-    min_risk = None
     lines, count = build_syslog(svc.db, capture_id=cap, project_id=proj, host=qstr(request, "host", maxlen=100) or "netshield")
     if (qstr(request, "send", maxlen=5) or "") in ("1", "true", "yes"):
         target = qstr(request, "target", maxlen=200)

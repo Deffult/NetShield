@@ -25,7 +25,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from ..database.db import Database, loads
+from ..database.db import Database
 from . import notify as notify_svc
 
 SEVERITIES = ("critical", "high", "medium", "low", "info")

@@ -8,7 +8,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
 from ....database.db import loads
-from ....detection.engine import ALL_RULES, RULES_BY_ID
+from ....detection.engine import RULES_BY_ID
 from ....detection.mitre import merge, techniques_for
 from ....services import opensearch as os_svc
 from ....services.siem_export import MAX_EVENTS, to_cef, to_jsonl

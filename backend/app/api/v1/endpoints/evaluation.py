@@ -7,7 +7,7 @@ from typing import Any
 
 from starlette.requests import Request
 
-from ..common import ApiError, route, services
+from ..common import ApiError, route
 
 ARTIFACT = Path(__file__).resolve().parents[3] / "evaluation" / "last_run.json"
 

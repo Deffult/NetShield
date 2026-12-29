@@ -7,8 +7,8 @@ from typing import Any
 
 from app.core.config import Settings
 from app.detection.engine import run_detection
-from app.detection.rules.dns_tunnel import DnsTunnel, encoded_bytes
-from app.detection.rules.periodicity import BeaconPeriodicity, periodicity_score
+from app.detection.rules.dns_tunnel import encoded_bytes
+from app.detection.rules.periodicity import periodicity_score
 from app.processing.pcapio import PcapWriter
 from app.services.pipeline import process_capture
 from app.testdata import generator as g

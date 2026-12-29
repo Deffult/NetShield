@@ -6,10 +6,10 @@ that proves it. Test files are under `backend/tests/` unless the path says other
 Two notes before the list, because they decide how much the rest is worth:
 
 - **Everything here runs.** The suite at this commit collects 1083 tests across 114 files: 112 backend files plus the two
-  Playwright browser files (`test_frontend_e2e.py`, `test_frontend_auth_e2e.py`), both of which ran against a real
-  Chromium. A full run on 2026-12-29 gave 1079 passed, 1 failed, 3 skipped, 0 errors, with `cd backend && python -m
-  pytest -q -rs` on Python 3.10.12 and pytest 9.1.1; docs/TESTING.md has the per-group counts and names the one failure.
-  Nothing in this list is a placeholder page or an invented number.
+  Playwright browser files (`test_frontend_e2e.py`, `test_frontend_auth_e2e.py`), both of which run against a real
+  Chromium. The last full run on 2026-12-29 gave 1080 passed, 0 failed, 3 skipped, 0 errors, with `cd backend && python -m
+  pytest -q -rs` on Python 3.10.12 and pytest 9.1.1. The 3 skips are the live-capture tests that need `CAP_NET_RAW`, and
+  their reasons are printed by `-rs`. Nothing in this list is a placeholder page or an invented number.
 - **Three items are partial, and they are named as partial in the roadmap and in this file** (see the end of the list).
   They are partial for one reason only: this environment has no Docker daemon, no nginx and no Traefik, so those
   configurations were written and checked against the application but never loaded by the real program. Caddy, the one

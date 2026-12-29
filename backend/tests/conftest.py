@@ -16,7 +16,6 @@ from typing import Any
 
 import pytest
 import uvicorn
-from cryptography.hazmat.primitives import hashes, padding
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app.core.jwt import b64url_encode

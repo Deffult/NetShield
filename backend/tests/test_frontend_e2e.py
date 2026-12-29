@@ -358,7 +358,7 @@ def test_import_suricata_alerts_in_ui_and_see_attack_mapping(pg, scenario_dir: P
     from test_external_alerts import SCANNER, eve
 
     upload(pg, scenario_dir / "10_mixed.pcap")
-    cap = pg.srv.get(f"{A}/captures?page_size=5")[1]["items"][0]
+    _ = pg.srv.get(f"{A}/captures?page_size=5")[1]["items"][0]
     scan_start = next(f for f in pg.srv.get(f"{A}/findings?page_size=200")[1]["items"] if f["rule_id"] == "NS-R001" and f["src_ip"] == SCANNER)["first_seen"]
     f = tmp_path / "eve.json"
     f.write_text("\n".join([eve(scan_start + 4, SCANNER, "192.168.1.20", mitre=["T1046"], sev=1), "this line is not json"]))

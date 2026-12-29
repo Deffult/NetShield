@@ -1,7 +1,6 @@
 """End-to-end API tests against a real server: upload -> analysis -> incidents -> reports, plus input-security tests."""
 from __future__ import annotations
 
-import json
 import os
 import struct
 import time
@@ -261,7 +260,6 @@ def test_baselines_persist_across_captures_and_reset(server, scenario_dir: Path)
 
 # ---------------------------------------------------------------- upload validation & security
 def pcap_bytes(n: int = 3) -> bytes:
-    import io
     import tempfile
 
     with tempfile.NamedTemporaryFile(suffix=".pcap", delete=False) as t:

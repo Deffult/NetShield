@@ -1,7 +1,6 @@
 """The audit log: append-only, before/after, filterable, and exposed to the UI."""
 from __future__ import annotations
 
-import json
 
 import pytest
 

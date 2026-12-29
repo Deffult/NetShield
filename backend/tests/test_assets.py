@@ -3,9 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.core.config import Settings
 from app.database.db import Database
-from app.services.assets import sync_assets, update_asset
+from app.services.assets import sync_assets
 
 A = "/api/v1"
 

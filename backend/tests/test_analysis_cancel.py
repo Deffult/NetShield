@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import time
 
-import pytest
 
 A = "/api/v1"
 
@@ -91,11 +90,12 @@ def test_cancel_stops_the_work_and_the_response_says_what_really_happened(server
     )
 
     # and nothing kept being written afterwards
-    counts = lambda: (
-        svc.db.scalar("SELECT COUNT(*) FROM flows WHERE capture_id=?", (cid,)),
-        svc.db.scalar("SELECT COUNT(*) FROM findings WHERE capture_id=?", (cid,)),
-        svc.db.scalar("SELECT COUNT(*) FROM traffic_buckets WHERE capture_id=?", (cid,)),
-    )
+    def counts():
+        return (
+            svc.db.scalar("SELECT COUNT(*) FROM flows WHERE capture_id=?", (cid,)),
+            svc.db.scalar("SELECT COUNT(*) FROM findings WHERE capture_id=?", (cid,)),
+            svc.db.scalar("SELECT COUNT(*) FROM traffic_buckets WHERE capture_id=?", (cid,)),
+        )
     before = counts()
     time.sleep(1.0)
     assert counts() == before, "rows were still being written after the cancel reported the work stopped"
@@ -121,7 +121,6 @@ def test_the_response_agrees_with_the_database_when_the_job_finished_first(serve
 
 
 def test_a_queued_job_is_cancelled_before_it_starts(server, scenario_dir):
-    svc = server.app.state.svc
     cid, job_id = start_analysis(server, scenario_dir)
     st, out, _ = server.request("POST", f"{A}/analysis/{job_id}/cancel")
     assert st == 200, out

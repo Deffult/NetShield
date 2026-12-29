@@ -45,14 +45,13 @@ import hashlib
 import json
 import math
 import re
-from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from ..processing.normalizer import ip_scope
 from .context import AnalysisContext
 from .rules.base import Finding, indicator
-from .scoring import clamp, magnitude, temporal_consistency
+from .scoring import clamp, temporal_consistency
 
 MAX_SOURCE_BYTES = 32_768
 MAX_EVENTS = 2_000_000

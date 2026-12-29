@@ -33,7 +33,6 @@ def _generic(path: Path, rows: list[tuple]) -> Path:
 def test_generic_labels_detect_the_scan_and_report_nothing_unexplained(scan, tmp_path):
     p, attacker, sc = scan
     r0 = evaluate_labeled(p, [])
-    first = r0["capture"]["first_ts"]
     labels = _generic(tmp_path / "l.csv", [(attacker, sc.attack_start, r0["capture"]["last_ts"], "PortScan"), ("10.9.9.9", 1, 2, "BENIGN")])
     r = evaluate_labeled(p, read_labels(labels, "generic"))
     assert r["labelled_attacks_in_capture_window"] == 1 and r["attack_recall"] == 1.0
@@ -59,7 +58,7 @@ def test_wrong_attacker_or_wrong_time_counts_as_a_miss(scan, tmp_path):
 
 def test_cic_format_timezone_offset_and_interval_merging(scan, tmp_path):
     p, attacker, sc = scan
-    cap = evaluate_labeled(p, [])["capture"]
+    _ = evaluate_labeled(p, [])["capture"]
     t0 = sc.attack_start
     local = lambda t: (dt.datetime.fromtimestamp(t, dt.timezone.utc) + dt.timedelta(hours=-3)).strftime("%m/%d/%Y %H:%M:%S")  # noqa: E731
     f = tmp_path / "cic.csv"

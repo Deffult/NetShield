@@ -57,7 +57,7 @@ def test_the_coverage_threshold_is_set_and_documented():
     import re
 
     wf = (ROOT / ".github/workflows/ci.yml").read_text()
-    run_lines = [l for l in wf.splitlines() if "coverage_gate.py --source backend/app" in l and not l.strip().startswith("#")]
+    run_lines = [line for line in wf.splitlines() if "coverage_gate.py --source backend/app" in line and not line.strip().startswith("#")]
     assert len(run_lines) == 1, run_lines
     assert "--min 0" not in run_lines[0], "the coverage gate still only reports; it must enforce a threshold"
     threshold = int(re.search(r"--min (\d+)", run_lines[0]).group(1))

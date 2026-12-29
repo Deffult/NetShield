@@ -1,7 +1,6 @@
 """One search across findings, incidents, notes and indicators: what it finds, what it refuses, and what it hides."""
 from __future__ import annotations
 
-import json
 
 import pytest
 

@@ -139,7 +139,7 @@ class LdapClient:
             raise LdapError(f"the directory connection failed while sending: {type(exc).__name__}: {exc}") from None
 
     def _recv_message(self) -> bytes:
-        sock = self._connect()
+        self._connect()
         head = self._recv_exact(2)
         n = head[1]
         extra = b""

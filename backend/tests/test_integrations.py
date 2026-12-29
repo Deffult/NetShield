@@ -9,9 +9,8 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-import pytest
 
-from app.services import taxii, ticketing
+from app.services import taxii
 
 A = "/api/v1"
 

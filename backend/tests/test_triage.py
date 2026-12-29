@@ -4,9 +4,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from app.core.config import Settings
 from app.database.db import Database
-from app.services import triage
 
 A = "/api/v1"
 

@@ -5,7 +5,6 @@ STIX ids, no message that can forge a second log line, and a real UDP send to a 
 """
 from __future__ import annotations
 
-import json
 import re
 import socket
 import threading
@@ -13,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from app.services.interop import sigma_rules, stix_bundle
-from app.services.syslog_export import build_syslog, send_syslog
+from app.services.interop import sigma_rules
+from app.services.syslog_export import send_syslog
 
 A = "/api/v1"
 
@@ -82,9 +81,9 @@ def test_syslog_messages_are_rfc5424_with_cef_and_cannot_forge_lines(server, sce
     server.analyze_file(scenario_dir / "02_port_scan.pcap")
     st, body, headers = server.request("GET", f"{A}/export/syslog")
     text = body.decode() if isinstance(body, bytes) else str(body)
-    lines = [l for l in text.splitlines() if l.strip()]
-    assert lines and all(re.match(r"^<\d{1,3}>1 \d{4}-\d{2}-\d{2}T[\d:.]+Z \S+ netshield \S+ NS-", l) for l in lines)
-    assert all("CEF:0|NetShield|NetShield|" in l for l in lines)
+    lines = [line for line in text.splitlines() if line.strip()]
+    assert lines and all(re.match(r"^<\d{1,3}>1 \d{4}-\d{2}-\d{2}T[\d:.]+Z \S+ netshield \S+ NS-", line) for line in lines)
+    assert all("CEF:0|NetShield|NetShield|" in line for line in lines)
     assert "\n" not in text.replace("\n", "", len(lines))  # exactly one newline per message
     assert headers.get("x-netshield-messages")
 

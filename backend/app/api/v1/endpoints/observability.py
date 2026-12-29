@@ -1,8 +1,6 @@
 """Metrics and the diagnostics bundle: what an operator scrapes, and what they attach to a bug report."""
 from __future__ import annotations
 
-import json
-import os
 import platform
 import shutil
 import sqlite3
@@ -15,7 +13,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
 from ....core.observability import METRICS
-from ..common import ApiError, qint, route, services
+from ..common import route, services
 
 REDACT = ("password", "secret", "token", "key", "admin_password")
 

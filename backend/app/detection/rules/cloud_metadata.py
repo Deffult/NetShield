@@ -16,8 +16,8 @@ from typing import Any
 
 from ...processing.normalizer import ip_scope
 from ..context import AnalysisContext
-from ..scoring import clamp, magnitude, temporal_consistency
-from .base import Finding, Rule, indicator, unique_episodes
+from ..scoring import clamp, temporal_consistency
+from .base import Finding, Rule, indicator
 
 # address -> (provider, note)
 METADATA_ENDPOINTS: dict[str, tuple[str, str]] = {

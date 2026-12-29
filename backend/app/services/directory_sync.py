@@ -20,7 +20,7 @@ import time
 from typing import Any
 
 from ..core.secrets import box as secret_box
-from . import ldap_client, membership
+from . import ldap_client
 
 ROLES = ("viewer", "analyst", "admin")
 RANK = {"viewer": 1, "analyst": 2, "admin": 3}

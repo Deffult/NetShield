@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Render docs/EVALUATION.md from docs/evaluation_results.json. Every number comes from the JSON; nothing is typed by hand."""
 import json
-import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
