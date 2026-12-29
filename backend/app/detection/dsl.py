@@ -343,8 +343,9 @@ class _ExprParser:
 
     def parse(self) -> Any:
         node = self.parse_or()
-        if self.peek() is not None:
-            raise DslError(f"unexpected {self.peek()[1]!r} in expression {self.expr!r}")
+        rest = self.peek()
+        if rest is not None:
+            raise DslError(f"unexpected {rest[1]!r} in expression {self.expr!r}")
         return node
 
     def parse_or(self) -> Any:
@@ -484,6 +485,22 @@ def _fn_matches(text: Any, pattern: Any) -> bool:
         raise DslError(f"invalid regular expression {pattern!r}: {exc}") from None
 
 
+def _fn_int(v: Any) -> int:
+    """int(x): a number truncated, or a signed digit string parsed; anything else is 0."""
+    n = _num(v)
+    if n is not None:
+        return int(n)
+    return int(v) if isinstance(v, str) and v.strip().lstrip("-").isdigit() else 0
+
+
+def _fn_min(*a: Any) -> float:
+    return min([n for n in (_num(x) for x in a) if n is not None], default=0.0)
+
+
+def _fn_max(*a: Any) -> float:
+    return max([n for n in (_num(x) for x in a) if n is not None], default=0.0)
+
+
 FUNCTIONS: dict[str, Callable[..., Any]] = {
     "len": lambda v: len(v) if isinstance(v, (str, list, dict, tuple)) else 0,
     "lower": lambda v: v.lower() if isinstance(v, str) else "",
@@ -492,11 +509,11 @@ FUNCTIONS: dict[str, Callable[..., Any]] = {
     "startswith": lambda a, b: (str(a).startswith(str(b))) if a is not None else False,
     "endswith": lambda a, b: (str(a).endswith(str(b))) if a is not None else False,
     "matches": _fn_matches,
-    "int": lambda v: int(_num(v)) if _num(v) is not None else (int(v) if isinstance(v, str) and v.strip().lstrip("-").isdigit() else 0),
+    "int": _fn_int,
     "float": lambda v: _num(v) or 0.0,
     "abs": lambda v: abs(_num(v) or 0.0),
-    "min": lambda *a: min([_num(x) for x in a if _num(x) is not None], default=0.0),
-    "max": lambda *a: max([_num(x) for x in a if _num(x) is not None], default=0.0),
+    "min": _fn_min,
+    "max": _fn_max,
     "coalesce": lambda *a: next((x for x in a if x is not None), None),
 }
 FUNCTION_ARITY = {"len": (1, 1), "lower": (1, 1), "upper": (1, 1), "contains": (2, 2), "startswith": (2, 2), "endswith": (2, 2), "matches": (2, 2),

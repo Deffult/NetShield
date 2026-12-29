@@ -43,7 +43,7 @@ from typing import Any
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import padding
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from lxml import etree
 
 from ..core.security import hash_password, new_token, token_digest
@@ -163,6 +163,9 @@ def verify_signature(assertion: etree._Element, certs: list[bytes]) -> None:
         try:
             key = x509.load_pem_x509_certificate(cert_pem).public_key()
         except ValueError:
+            continue
+        if not isinstance(key, rsa.RSAPublicKey):
+            # only an RSA key can carry the rsa-sha256 signature accepted above; another key type cannot verify it
             continue
         try:
             key.verify(raw, signed_info, padding.PKCS1v15(), hashes.SHA256())

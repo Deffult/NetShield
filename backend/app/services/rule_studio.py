@@ -137,7 +137,7 @@ def add_test(db: Database, rule_id: str, name: str, capture_ref: str, min_findin
     resolve_capture(db, capture_ref)  # fails early with a readable message if the reference cannot be resolved
     tid = db.execute("INSERT INTO custom_rule_tests(rule_id,name,capture_ref,min_findings,max_findings,expect_entity,created_at) VALUES (?,?,?,?,?,?,?)",
                      (rule_id, name, capture_ref, max(0, int(min_findings)), None if max_findings is None else int(max_findings), expect_entity or "", time.time()))
-    return dict(db.one("SELECT * FROM custom_rule_tests WHERE id=?", (tid,)))
+    return dict(db.one_required("SELECT * FROM custom_rule_tests WHERE id=?", (tid,)))
 
 
 def list_tests(db: Database, rule_id: str) -> list[dict[str, Any]]:
@@ -162,7 +162,7 @@ def _record_run(db: Database, rule_id: str, version: int, test_id: int | None, r
         (rule_id, version, test_id, res.capture_ref, 1 if res.ok else 0, len(res.findings),
          dumps(sorted({f.get("entity") or "" for f in res.findings})), dumps(res.problems), res.duration_ms, time.time()),
     )
-    return dict(db.one("SELECT * FROM custom_rule_runs WHERE id=?", (rid,))) | {"findings_detail": res.findings, "events_considered": res.events_considered, "expectation": res.expectation}
+    return dict(db.one_required("SELECT * FROM custom_rule_runs WHERE id=?", (rid,))) | {"findings_detail": res.findings, "events_considered": res.events_considered, "expectation": res.expectation}
 
 
 def run_test(db: Database, test_id: int, settings: Any, actor: str) -> dict[str, Any]:

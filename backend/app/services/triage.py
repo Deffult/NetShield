@@ -68,7 +68,7 @@ def set_state(db: Database, project_id: int, kind: str, object_id: int, *, statu
         raise TriageError(f"{kind} #{object_id} does not exist in this project")
     now = time.time()
     existing = db.one("SELECT * FROM triage WHERE object_kind=? AND object_id=?", (kind, object_id))
-    state = dict(existing) if existing else {"status": "new", "assignee": "", "suppression_until": None, "reason": ""}
+    state: dict[str, Any] = dict(existing) if existing else {"status": "new", "assignee": "", "suppression_until": None, "reason": ""}
     state["tags"] = loads(existing["tags"], []) if existing else []
     if status is not None:
         if status not in STATUSES:
@@ -85,7 +85,7 @@ def set_state(db: Database, project_id: int, kind: str, object_id: int, *, statu
             raise TriageError("suppression needs a reason: it is a decision someone will have to review")
         state["suppression_until"] = now + suppression_minutes * 60
         state["status"] = "suppressed"
-        state["reason"] = "".join(ch for ch in reason if ch.isprintable())[:500]
+        state["reason"] = "".join(ch for ch in (reason or "") if ch.isprintable())[:500]
     if reason is not None and suppression_minutes is None:
         state["reason"] = "".join(ch for ch in reason if ch.isprintable())[:500]
     tags = list(state["tags"])

@@ -103,11 +103,11 @@ class RogueDhcp(Rule):
 
         findings: list[Finding] = []
         for server, o in sorted(offenders.items()):
-            evs: list[DhcpEvent] = sorted(o["events"], key=lambda e: e.ts)
+            server_events: list[DhcpEvent] = sorted(o["events"], key=lambda e: e.ts)
             n_xid = len(o["xids"])
             if n_xid < int(p["min_conflict_xids"]):
                 continue
-            clients = {e.chaddr for e in evs}
+            clients = {e.chaddr for e in server_events}
             competing: set[str] = set()
             for xid in o["xids"]:
                 competing.update(str(e.server_id) for e in by_xid.get(xid, []) if e.server_id != server)
@@ -122,9 +122,9 @@ class RogueDhcp(Rule):
                     title=f"Rogue DHCP server {server}",
                     entity=f"dhcp-server:{server}",
                     src_ip=server,
-                    dst_ips=sorted({e.dst for e in evs})[:20],
-                    first_seen=evs[0].ts,
-                    last_seen=evs[-1].ts,
+                    dst_ips=sorted({e.dst for e in server_events})[:20],
+                    first_seen=server_events[0].ts,
+                    last_seen=server_events[-1].ts,
                     summary=summary,
                     evidence={
                         "server_id": server,

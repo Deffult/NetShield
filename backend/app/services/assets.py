@@ -76,7 +76,8 @@ def _row(r: Any) -> dict[str, Any]:
 
 def list_assets(db: Database, project_id: int, *, q: str | None = None, owner: str | None = None, tag: str | None = None,
                 criticality: str | None = None, unowned: bool = False) -> list[dict[str, Any]]:
-    conds, params = ["project_id=?"], [project_id]
+    conds: list[str] = ["project_id=?"]
+    params: list[Any] = [project_id]
     if q:
         conds.append("(ip LIKE ? OR mac LIKE ? OR owner LIKE ? OR notes LIKE ?)")
         params += [f"%{q}%"] * 4
@@ -110,7 +111,8 @@ def update_asset(db: Database, project_id: int, ip: str, *, owner: str | None = 
                  criticality: str | None = None, notes: str | None = None, actor: str = "") -> dict[str, Any]:
     if db.one("SELECT id FROM assets WHERE project_id=? AND ip=?", (project_id, ip)) is None:
         raise AssetError(f"no asset {ip} in this project")
-    sets, params = [], []
+    sets: list[str] = []
+    params: list[Any] = []
     if owner is not None:
         sets.append("owner=?")
         params.append("".join(ch for ch in owner.strip() if ch.isprintable())[:80])

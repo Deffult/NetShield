@@ -85,7 +85,7 @@ def build_request(target: dict[str, Any], payload_row: dict[str, Any], base_url:
     kind = target["kind"]
     if kind == "jira":
         prio = {"critical": "Highest", "high": "High", "medium": "Medium", "low": "Low"}.get(payload_row["severity"], "Medium")
-        doc = {"fields": {"project": {"key": target.get("project_key") or ""},
+        doc: dict[str, Any] = {"fields": {"project": {"key": target.get("project_key") or ""},
                           "issuetype": {"name": "Bug"},
                           "summary": _summary(payload_row)[:250],
                           "description": _description(payload_row, base_url),

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from typing import Any
 
 from ..processing.flow_extractor import Flow
 from ..processing.normalizer import Packet, ip_scope
@@ -109,6 +110,12 @@ CAPABILITIES: tuple[str, ...] = ("flows", "packets", "payload", "dns", "tls_hell
 
 
 class AnalysisContext:
+    # Project history the analysis service fills in before detection runs: the device profiles and the TLS inventory.
+    # Declared here so the attribute belongs to the class; a context built without them is handled by the rules that read
+    # them, which fall back to an empty history.
+    profiles: dict[str, dict[str, Any]]
+    tls_history: dict[tuple[str, str], dict[str, Any]]
+
     def __init__(self, window_seconds: int = 10, bucket_seconds: int = 5, max_retained_flows: int = 200_000):
         self.window = window_seconds
         self.bucket = bucket_seconds
@@ -194,10 +201,10 @@ class AnalysisContext:
                 self.dns_dropped += 1
         if p.dhcp is not None and p.src_ip and p.dst_ip:
             if len(self.dhcp) < MAX_DHCP_EVENTS:
-                d = p.dhcp
-                self.dhcp.append(DhcpEvent(ts, p.src_ip, p.dst_ip, p.src_port or 0, p.dst_port or 0, d["op"], d["xid"],
-                                           int(d["msg_type"]), d["msg_type_name"], d["server_id"], d["chaddr"],
-                                           d["requested_ip"], d["yiaddr"], p.src_mac))
+                dh = p.dhcp
+                self.dhcp.append(DhcpEvent(ts, p.src_ip, p.dst_ip, p.src_port or 0, p.dst_port or 0, dh["op"], dh["xid"],
+                                           int(dh["msg_type"]), dh["msg_type_name"], dh["server_id"], dh["chaddr"],
+                                           dh["requested_ip"], dh["yiaddr"], p.src_mac))
             else:
                 self.dhcp_dropped += 1
         if p.tls is not None and p.src_ip and p.dst_ip:

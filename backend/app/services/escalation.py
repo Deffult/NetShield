@@ -60,8 +60,11 @@ def set_policies(db: Database, items: list[dict[str, Any]], actor: str) -> list[
         severity = str(item.get("severity") or "").strip().lower()
         if severity not in SEVERITIES:
             raise EscalationError(422, f"unknown severity {severity!r}; use one of {', '.join(SEVERITIES)}")
+        raw_after = item.get("after_minutes")
+        if raw_after is None:
+            raise EscalationError(422, f"{severity}: after_minutes must be a whole number")
         try:
-            after = int(item.get("after_minutes"))
+            after = int(raw_after)
         except (TypeError, ValueError):
             raise EscalationError(422, f"{severity}: after_minutes must be a whole number") from None
         if after < MIN_AFTER or after > MAX_AFTER:

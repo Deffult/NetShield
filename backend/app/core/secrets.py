@@ -14,6 +14,7 @@ What this does and does not protect against, stated plainly:
 from __future__ import annotations
 
 import base64
+import binascii
 import os
 from pathlib import Path
 from typing import Any
@@ -32,7 +33,7 @@ def _key_from_text(text: str) -> bytes:
     text = text.strip()
     try:
         raw = bytes.fromhex(text) if len(text) == 64 else base64.b64decode(text, validate=True)
-    except (ValueError, base64.binascii.Error):
+    except (ValueError, binascii.Error):
         raise SecretError("NETSHIELD_SECRET_KEY must be 32 bytes as 64 hex characters or base64") from None
     if len(raw) != 32:
         raise SecretError("NETSHIELD_SECRET_KEY must decode to exactly 32 bytes")

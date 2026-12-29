@@ -86,7 +86,8 @@ def revoke(db: Any, mark_id: int, *, project_id: int | None = None, actor: str =
 
 def list_marks(db: Any, project_id: int, *, verdict: str | None = None, rule_id: str | None = None,
                include_revoked: bool = False) -> list[dict[str, Any]]:
-    where, params = ["project_id = ?"], [project_id]
+    where: list[str] = ["project_id = ?"]
+    params: list[Any] = [project_id]
     if not include_revoked:
         where.append("revoked_at IS NULL")
     if verdict:

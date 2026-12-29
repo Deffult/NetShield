@@ -433,10 +433,10 @@ class AnalysisService:
                    "dependency_drops": len(getattr(det, "dependency_drops", [])),
                    "dependency_notes": len(getattr(det, "dependency_notes", []))}
         # what this source could not be checked for, kept in the capture's stats so the answer survives the request
-        skipped, partial = getattr(det, "rule_skipped", {}), getattr(det, "rule_partial", {})
-        if skipped or partial:
+        skipped, partially_checked = getattr(det, "rule_skipped", {}), getattr(det, "rule_partial", {})
+        if skipped or partially_checked:
             summary["rules_skipped"] = dict(skipped)
-            summary["rules_partially_checked"] = dict(partial)
+            summary["rules_partially_checked"] = dict(partially_checked)
             db.execute("UPDATE capture_sessions SET stats=? WHERE id=?",
                        (dumps({**stats, "rule_coverage": {"skipped": summary["rules_skipped"], "partial": summary["rules_partially_checked"]}}), cid))
         return summary

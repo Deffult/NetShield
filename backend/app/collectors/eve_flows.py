@@ -44,7 +44,7 @@ class FlowParseResult:
     header_note: str = ""
 
     @property
-    def counts(self) -> dict[str, int]:
+    def counts(self) -> dict[str, Any]:
         by_reason: dict[str, int] = {}
         for u in self.unmapped:
             by_reason[u["reason"]] = by_reason.get(u["reason"], 0) + 1
@@ -105,7 +105,8 @@ def _flow_from_event(ev: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
     if not src or not dst:
         return None, "no_source_or_destination_ip"
     start = _ts(ev.get("timestamp"))
-    flow = ev.get("flow") if isinstance(ev.get("flow"), dict) else {}
+    flow_raw = ev.get("flow")
+    flow: dict[str, Any] = flow_raw if isinstance(flow_raw, dict) else {}
     end = _ts(flow.get("end")) or start
     if start is None:
         return None, "no_timestamp"
@@ -114,7 +115,8 @@ def _flow_from_event(ev: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
     pkts_fwd, pkts_rev = _int(flow.get("pkts_toserver")), _int(flow.get("pkts_toclient"))
     bytes_fwd, bytes_rev = _int(flow.get("bytes_toserver")), _int(flow.get("bytes_toclient"))
     missing = any(v is None for v in (pkts_fwd, pkts_rev, bytes_fwd, bytes_rev))
-    tcp = ev.get("tcp") if isinstance(ev.get("tcp"), dict) else {}
+    tcp_raw = ev.get("tcp")
+    tcp: dict[str, Any] = tcp_raw if isinstance(tcp_raw, dict) else {}
     row = {
         "src_ip": src, "dst_ip": dst,
         "src_port": _port(ev.get("src_port")), "dst_port": _port(ev.get("dest_port")),

@@ -12,6 +12,11 @@
       "version": "6.2.1",
       "vulnerabilities": []
     },
+    "mypy": {
+      "checked": true,
+      "version": "2.5.0",
+      "vulnerabilities": []
+    },
     "playwright": {
       "checked": true,
       "version": "1.56.0",
@@ -63,7 +68,7 @@
       "vulnerabilities": []
     }
   },
-  "recorded_at": "2026-12-29T12:12:11Z",
+  "recorded_at": "2026-12-29T14:29:14Z",
   "source": "OSV (api.osv.dev), PyPI ecosystem, queried per pinned version",
   "tool": "scripts/check_dependencies.py"
 }

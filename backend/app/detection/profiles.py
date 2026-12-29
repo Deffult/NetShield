@@ -66,11 +66,11 @@ def device_features(ctx: AnalysisContext) -> dict[str, dict[str, list[str]]]:
             out[h.src]["ja3"].add(h.ja3)
     # hours are recorded only for devices that initiated traffic (a server that only answers is not "behaving")
     for ip in list(out):
-        d = ctx.devices.get(ip)
-        if d is None:
+        dev = ctx.devices.get(ip)
+        if dev is None:
             continue
-        for h in range(int(time.gmtime(d.first_seen).tm_hour), int(time.gmtime(d.last_seen).tm_hour) + 1):
-            out[ip]["hours"].add(str(h % 24))
+        for hr in range(int(time.gmtime(dev.first_seen).tm_hour), int(time.gmtime(dev.last_seen).tm_hour) + 1):
+            out[ip]["hours"].add(str(hr % 24))
     result: dict[str, dict[str, list[str]]] = {}
     for ip, sets in out.items():
         result[ip] = {k: sorted(v)[:CAPS[k]] for k, v in sets.items()}

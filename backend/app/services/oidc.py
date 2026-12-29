@@ -316,7 +316,7 @@ def provision(db: Database, provider: dict[str, Any], claims: dict[str, Any], ro
         if row["role"] != role:
             db.execute("UPDATE users SET role=? WHERE id=?", (role, row["id"]))
             db.audit("oidc", "user.role_from_sso", row["username"], {"from": row["role"], "to": role})
-        return dict(db.one("SELECT * FROM users WHERE id=?", (row["id"],)))
+        return dict(db.one_required("SELECT * FROM users WHERE id=?", (row["id"],)))
     username = _username_for(claims)
     taken = db.one("SELECT id, username, email, oidc_issuer, oidc_subject FROM users WHERE username=?", (username,))
     if taken is not None:
@@ -346,7 +346,7 @@ def provision(db: Database, provider: dict[str, Any], claims: dict[str, Any], ro
                             "email recorded on the local account exactly")
         db.execute("UPDATE users SET oidc_issuer=?, oidc_subject=? WHERE id=?", (provider["issuer"], subject, taken["id"]))
         db.audit("oidc", "user.sso_linked", username, {"issuer": provider["issuer"], "via": "verified_email"})
-        return dict(db.one("SELECT * FROM users WHERE id=?", (taken["id"],)))
+        return dict(db.one_required("SELECT * FROM users WHERE id=?", (taken["id"],)))
     # an SSO-created account has no usable password: signing in with a password must not be possible
     try:
         email = str(claims.get("email") or "") if claims.get("email_verified") is True else ""
@@ -361,5 +361,5 @@ def provision(db: Database, provider: dict[str, Any], claims: dict[str, Any], ro
             raise OidcError(409, "account_conflict", "this account was created concurrently; try signing in again") from None
         return dict(existing)
     db.audit("oidc", "user.sso_created", username, {"issuer": provider["issuer"], "role": role})
-    return dict(db.one("SELECT * FROM users WHERE id=?", (uid,)))
+    return dict(db.one_required("SELECT * FROM users WHERE id=?", (uid,)))
 

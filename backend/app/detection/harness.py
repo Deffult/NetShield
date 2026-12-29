@@ -106,7 +106,7 @@ def run_on_path(compiled: CompiledRule, path: str, settings: Settings, expectati
         problems.append(f"expected at most {int(hi)} finding(s), got {n}")
     entity = (expectation.get("expect_entity") or "").strip()
     if entity and entity not in {f.get("entity") for f in res.findings}:
-        problems.append(f"expected a finding for {entity}, got {sorted({f.get('entity') for f in res.findings})}")
+        problems.append(f"expected a finding for {entity}, got {sorted({f.get('entity') for f in res.findings}, key=str)}")
     res.problems.extend(problems)
     res.ok = not problems
     return res

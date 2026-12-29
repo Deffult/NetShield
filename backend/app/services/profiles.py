@@ -79,7 +79,8 @@ def update(db: Any, profile_id: int, params: dict[str, dict[str, Any]] | None = 
     current = get(db, profile_id)
     if current["is_default"] and params:
         raise ProfileError(422, "the built-in default profile cannot carry overrides; create a named profile instead")
-    sets, args = [], []
+    sets: list[str] = []
+    args: list[Any] = []
     if params is not None:
         sets.append("params=?")
         args.append(json.dumps(params))

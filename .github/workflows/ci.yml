@@ -18,6 +18,9 @@ jobs:
           pip install -r backend/requirements.txt -r backend/requirements-dev.txt
       - name: Lint (ruff)
         run: ruff check backend/app backend/tests scripts
+      - name: Type check (mypy)
+        working-directory: backend
+        run: python -m mypy app --ignore-missing-imports
       - name: Byte-compile every module
         run: python -m compileall -q backend/app scripts
       # Three live-capture tests need CAP_NET_RAW. Grant it to the interpreter when the runner allows it, so they run

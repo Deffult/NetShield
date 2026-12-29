@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import struct
 from collections import Counter, deque
-from typing import Iterable, Iterator
+from typing import Any, Iterable, Iterator
 
 from .normalizer import Packet, ip_to_str, mac_str
 from .pcapio import RawPacket
@@ -36,7 +36,8 @@ class ParseStats:
         self.malformed = 0
         self.duplicates = 0
         self.unsupported_linktype = 0
-        self.warnings: Counter[str] = Counter()
+        # mostly a per-reason count; a source that carries no packets also records one explanatory note under "source"
+        self.warnings: dict[str, Any] = Counter()
 
     def as_dict(self) -> dict:
         return {

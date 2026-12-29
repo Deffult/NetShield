@@ -57,7 +57,8 @@ def run_search(db: Any, project_ids: list[int] | None, q: str, kinds: list[str],
     pattern = like_pattern(q)
     items: list[dict[str, Any]] = []
     if project_ids is None:
-        scope_sql, scope_params = "", []
+        scope_sql = ""
+        scope_params: list[Any] = []
     elif not project_ids:
         scope_sql, scope_params = " AND project_id IN (NULL)", []
     else:

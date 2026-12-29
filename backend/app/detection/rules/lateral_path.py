@@ -72,12 +72,13 @@ class LateralPath(Rule):
                         continue
                     seen_paths.add(key)
                     hops = [(path[i], path[i + 1]) for i in range(len(path) - 1)]
-                    hop_detail = []
+                    hop_detail: list[dict[str, Any]] = []
                     all_idx: list[int] = []
                     for a, b in hops:
                         idxs = pairs.get((a, b), [])
                         all_idx.extend(idxs)
-                        ports = sorted({ctx.flows[i].dst_port for i in idxs if ctx.flows[i].dst_port})
+                        hop_ports = [ctx.flows[i].dst_port for i in idxs]
+                        ports = sorted({dp for dp in hop_ports if dp})
                         hop_detail.append({"from": a, "to": b, "services": [services.get(pt, str(pt)) for pt in ports], "ports": ports,
                                            "sessions": len(idxs), "first_seen": min(ctx.flows[i].first_seen for i in idxs) if idxs else None})
                     if not all_idx:
@@ -112,7 +113,8 @@ class LateralPath(Rule):
                 idxs = [i for t in targets for i in pairs.get((origin, t), [])]
                 if not idxs:
                     continue
-                services_used = sorted({services.get(ctx.flows[i].dst_port, "") for i in idxs} - {""})
+                fanout_ports = [ctx.flows[i].dst_port for i in idxs]
+                services_used = sorted({services.get(dp, "") for dp in fanout_ports if dp} - {""})
                 start = min(ctx.flows[i].first_seen for i in idxs)
                 end = max(ctx.flows[i].last_seen for i in idxs)
                 inds = [

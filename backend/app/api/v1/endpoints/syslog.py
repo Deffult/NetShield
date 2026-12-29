@@ -64,7 +64,8 @@ def list_events(request: Request) -> dict[str, Any]:
     severity = qint(request, "severity", None, lo=0, hi=7)
     include_refused = request.query_params.get("include_refused") in ("1", "true", "yes")
 
-    where, args = ["1=1"], []
+    where: list[str] = ["1=1"]
+    args: list[Any] = []
     if not include_refused:
         where.append("rfc != 'refused'")
     if before_id is not None:

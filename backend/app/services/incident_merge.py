@@ -110,7 +110,7 @@ def split(db: Any, actor: str, incident_id: int, finding_ids: list[int]) -> dict
             raise MergeError(422, f"finding {fid} is not in incident {incident_id} (it is in {rows[fid]['incident_id']})")
     now = time.time()
     cols = [r[1] for r in db.query("PRAGMA table_info(incidents)") if r[1] != "id"]
-    values = []
+    values: list[Any] = []
     for c in cols:
         if c == "title":
             values.append(f"{source['title']} (split)")

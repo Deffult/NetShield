@@ -644,6 +644,17 @@ class Database:
     def one(self, sql: str, params: Iterable[Any] = ()) -> sqlite3.Row | None:
         return self.conn().execute(sql, tuple(params)).fetchone()
 
+    def one_required(self, sql: str, params: Iterable[Any] = ()) -> sqlite3.Row:
+        """Like ``one``, for a row the caller has already established exists (one it has just written, say).
+
+        A missing row is a storage fault rather than a caller error, so it raises instead of returning None and making
+        every caller repeat the same check.
+        """
+        r = self.one(sql, params)
+        if r is None:
+            raise LookupError(f"expected one row, found none: {sql}")
+        return r
+
     def scalar(self, sql: str, params: Iterable[Any] = ()) -> Any:
         r = self.one(sql, params)
         return None if r is None else r[0]

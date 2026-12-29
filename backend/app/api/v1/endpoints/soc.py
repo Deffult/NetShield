@@ -66,7 +66,8 @@ def get_drift(request: Request) -> dict[str, Any]:
     pid = _project(request)
     ip = qstr(request, "device_ip", maxlen=60)
     cap = qint(request, "capture_id")
-    conds, params = ["project_id=?"], [pid]
+    conds: list[str] = ["project_id=?"]
+    params: list[Any] = [pid]
     if ip:
         conds.append("device_ip=?")
         params.append(ip)
