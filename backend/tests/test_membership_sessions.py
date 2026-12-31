@@ -179,6 +179,65 @@ def _concrete(path: str) -> str:
 SESSION_ENDING = ("/auth/logout", "/auth/logout-all", "/auth/change-password", "/auth/sessions/")
 
 
+def test_naming_a_project_or_capture_does_not_reach_past_membership(server, scenario_dir):
+    """A project id in a query string is a claim, not a permission.
+
+    Every endpoint that filters by project_id/capture_id used to honour it without checking that the caller is a member
+    of that project, so a signed-in analyst could read another project's devices, flows, findings and incidents by
+    guessing an id. The unscoped view had the same problem from the other side: it aggregated every project.
+    """
+    _admin(server)
+    st, mine, _ = server.request("POST", f"{A}/projects", {"name": "Mine"})
+    assert st == 201, mine
+    st, theirs, _ = server.request("POST", f"{A}/projects", {"name": "Theirs"})
+    assert st == 201, theirs
+    uid = _ready(server, "eve", "analyst")
+    st, _, _ = server.request("POST", f"{A}/projects/{mine['id']}/members", {"user_id": uid, "role": "analyst"})
+    assert st == 201
+    cap, _ = server.analyze_file(scenario_dir / "10_mixed.pcap", project_id=theirs["id"])
+    tok = _login(server, "eve", "correct-horse-battery-10")
+
+    # naming the other project, or its capture, is refused
+    for path in (f"/overview?project_id={theirs['id']}", f"/topology?project_id={theirs['id']}",
+                 f"/flows?project_id={theirs['id']}", f"/devices?project_id={theirs['id']}",
+                 f"/overview?capture_id={cap['id']}", f"/topology?capture_id={cap['id']}",
+                 f"/assets?project_id={theirs['id']}", f"/sla/status?project_id={theirs['id']}",
+                 f"/cases?project_id={theirs['id']}", f"/export/events?project_id={theirs['id']}"):
+        st, body, _ = server.request("GET", A + path, headers=_as(tok))
+        assert st == 403, (path, st, body)
+        assert body["error"]["code"] == "not_a_member", (path, body)
+
+    # and the unscoped view shows only what the caller may read
+    st, ov, _ = server.request("GET", f"{A}/overview", headers=_as(tok))
+    assert st == 200 and ov["packets_analyzed"] == 0 and ov["flows"] == 0, ov
+    st, topo, _ = server.request("GET", f"{A}/topology", headers=_as(tok))
+    assert st == 200 and topo["nodes"] == [] and topo["edges"] == [], topo
+    for path in ("/flows", "/devices", "/assets", "/cases", "/baselines"):
+        st, body, _ = server.request("GET", A + path, headers=_as(tok))
+        assert st == 200, (path, st, body)
+        assert body.get("total", body.get("count", len(body.get("items", [])))) == 0, (path, body)
+    st, sla, _ = server.request("GET", f"{A}/sla/status", headers=_as(tok))
+    assert st == 200 and sla["total"] == 0, sla
+
+    # an id in the path is a claim too: the object's own project decides, for reads and for writes
+    st, theirs_inc, _ = server.request("GET", f"{A}/incidents?project_id={theirs['id']}")
+    iid = theirs_inc["items"][0]["id"]
+    fid = server.request("GET", f"{A}/findings?project_id={theirs['id']}&page_size=1")[1]["items"][0]["id"]
+    for method, path, body in (("GET", f"/incidents/{iid}", None), ("GET", f"/findings/{fid}", None),
+                               ("GET", f"/cases/{iid}", None), ("GET", f"/escalation/incidents/{iid}", None),
+                               ("GET", f"/findings/{fid}/evidence-pack", None),
+                               ("PATCH", f"/incidents/{iid}", {"status": "closed"}),
+                               ("POST", f"/incidents/{iid}/notes", {"body": "from someone outside the project"}),
+                               ("POST", "/reports", {"incident_id": iid}),
+                               ("POST", f"/incidents/{iid}/merge", {"members": [iid]}),
+                               ("POST", f"/incidents/{iid}/split", {"findings": [fid]})):
+        st, body_out, _ = server.request(method, A + path, body, headers=_as(tok))
+        if method == "POST" and path.endswith(("/merge", "/split")):
+            assert st == 403, (method, path, st, body_out)  # never 500: the refusal is an answer, not a crash
+        else:
+            assert st == 404, (method, path, st, body_out)
+
+
 def test_every_non_public_route_rejects_an_anonymous_request(server):
     _admin(server)
     server.headers.clear()

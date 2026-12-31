@@ -99,8 +99,17 @@ def compare(db: Any, settings: Any, baseline_id: int) -> dict[str, Any]:
     }
 
 
-def list_baselines(db: Any, capture_id: int | None = None, limit: int = 50) -> list[dict[str, Any]]:
+def list_baselines(db: Any, capture_id: int | None = None, limit: int = 50,
+                   project_ids: list[int] | None = None) -> list[dict[str, Any]]:
+    """Baselines for one capture, for a set of projects (the caller's memberships), or all of them (``None``)."""
     ensure_schema(db)
-    where, params = ("WHERE capture_id=?", [capture_id]) if capture_id else ("", [])
+    if capture_id:
+        where, params = "WHERE capture_id=?", [capture_id]
+    elif project_ids is not None:
+        conds = f"capture_id IN (SELECT id FROM capture_sessions WHERE project_id IN ({','.join('?' * len(project_ids))}))" \
+            if project_ids else "1=0"
+        where, params = f"WHERE {conds}", list(project_ids)
+    else:
+        where, params = "", []
     rows = db.query(f"SELECT id,capture_id,label,findings,created_by,created_at FROM rule_baselines {where} ORDER BY id DESC LIMIT ?", [*params, limit])
     return [dict(r) for r in rows]

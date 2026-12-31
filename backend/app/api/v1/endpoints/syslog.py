@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 from starlette.requests import Request
 
-from ..common import ApiError, not_found, qint, route, services
+from ..common import ApiError, not_found, qint, require_object_project, route, services
 
 TIME_SLACK = 300.0  # seconds either side of the capture window an event may claim, for clock skew between hosts
 MAX_IMPORTED = 5000  # one import is bounded: a busy listener must not turn one request into a million rows
@@ -138,6 +138,8 @@ def import_syslog(request: Request) -> dict[str, Any]:
     db = svc.db
     cid = int(request.path_params["id"])
     cap = _capture(db, cid)
+    own = db.one("SELECT project_id FROM capture_sessions WHERE id=?", (cid,))
+    require_object_project(request, own["project_id"] if own else None)
     if cap["first_ts"] is None or cap["last_ts"] is None:
         raise ApiError(409, "capture_not_analyzed",
                        "analyze the capture first: its time range is needed to check that the events belong to it")

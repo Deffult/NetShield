@@ -87,15 +87,27 @@ export function renderTopology(nodes, edges, opts = {}) {
     const [mx, my] = toSvg(e), f = e.deltaY < 0 ? 1.15 : 1 / 1.15, ns = Math.min(6, Math.max(0.4, sc * f));
     tx = mx - ((mx - tx) / sc) * ns; ty = my - ((my - ty) / sc) * ns; sc = ns; apply();
   }, { passive: false });
-  svg.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false }; svg.setPointerCapture(e.pointerId); });
+  // Capture is taken only once a drag really starts: capturing on pointerdown retargets the pointerup (and the click
+  // derived from it) to the svg, so a click on a node never reached the node's own handler.
+  svg.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false }; });
   svg.addEventListener("pointermove", (e) => {
     if (!drag) return;
     const b = svg.getBoundingClientRect();
     const dx = ((e.clientX - drag.x) / b.width) * W, dy = ((e.clientY - drag.y) / b.height) * H;
-    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 3) {
+      drag.moved = true;
+      try { svg.setPointerCapture(e.pointerId); } catch (err) { /* the pointer may already be gone */ }
+    }
+    if (!drag.moved) return;
     tx = drag.tx + dx; ty = drag.ty + dy; apply();
   });
-  svg.addEventListener("pointerup", () => { const moved = drag && drag.moved; drag = null; if (!moved && opts.onSelect) opts.onSelect(null); });
+  // A release over a node is that node's click, handled by its own listener; only empty canvas clears the selection.
+  svg.addEventListener("pointerup", (e) => {
+    const moved = drag && drag.moved;
+    drag = null;
+    if (moved || !opts.onSelect || (e.target.closest && e.target.closest(".node"))) return;
+    opts.onSelect(null);
+  });
   svg.addEventListener("keydown", (e) => {
     if (e.target !== svg) return;
     if (e.key === "+" || e.key === "=") { sc = Math.min(6, sc * 1.15); apply(); }

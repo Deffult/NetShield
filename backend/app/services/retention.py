@@ -53,6 +53,10 @@ def plan(db: Any, pol: dict[str, dict[str, int]], now: float | None = None) -> d
                     IN_USE)
     selected = []
     for i, r in enumerate(rows):
+        # `keep` is a floor, not a cap: the newest N are kept whatever their age (the class docstring and
+        # docs/ADMIN_GUIDE.md both say so). Age and the keep cap decide about everything below that floor.
+        if bool(c.get("keep")) and i < c["keep"]:
+            continue
         too_old = bool(c["days"]) and r["created_at"] < _cutoff(c["days"], now)
         beyond_keep = bool(c.get("keep")) and i >= c["keep"]
         if too_old or beyond_keep:
@@ -96,6 +100,8 @@ def apply(db: Any, pol: dict[str, dict[str, int]], now: float | None = None) -> 
     c = pol["captures"]
     rows = db.query("SELECT id, file_path, created_at FROM capture_sessions WHERE status NOT IN (?,?,?) ORDER BY created_at DESC", IN_USE)
     for i, row in enumerate(rows):
+        if bool(c.get("keep")) and i < c["keep"]:  # the newest N are kept whatever their age, exactly as plan() says
+            continue
         too_old = bool(c["days"]) and row["created_at"] < _cutoff(c["days"], now)
         beyond_keep = bool(c.get("keep")) and i >= c["keep"]
         if not (too_old or beyond_keep):

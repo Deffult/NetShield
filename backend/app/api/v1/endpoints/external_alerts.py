@@ -10,7 +10,7 @@ from starlette.requests import Request
 
 from ....collectors.external_alerts import parse
 from ....core.security import CURRENT_ACTOR
-from ..common import ApiError, not_found, route, services
+from ..common import ApiError, not_found, require_object_project, route, services
 
 TIME_SLACK = 300.0  # seconds either side of the capture window an alert may fall in (clock skew between tools)
 
@@ -33,6 +33,8 @@ def import_external(request: Request, body: ExternalBody) -> dict[str, Any]:
     db = svc.db
     cid = int(request.path_params["id"])
     cap = _capture(db, cid)
+    own = db.one("SELECT project_id FROM capture_sessions WHERE id=?", (cid,))
+    require_object_project(request, own["project_id"] if own else None)
     if cap["first_ts"] is None or cap["last_ts"] is None:
         raise ApiError(409, "capture_not_analyzed", "analyze the capture first: its time range is needed to check that the alerts belong to it")
     res = parse(body.text, body.source)
@@ -63,6 +65,8 @@ def list_external(request: Request) -> dict[str, Any]:
     db = services(request).db
     cid = int(request.path_params["id"])
     _capture(db, cid)
+    cap = db.one("SELECT project_id FROM capture_sessions WHERE id=?", (cid,))
+    require_object_project(request, cap["project_id"] if cap else None)
     rows = db.query("SELECT source, COUNT(*) n, MIN(ts) first_ts, MAX(ts) last_ts, MAX(imported_at) imported_at, MAX(imported_by) imported_by FROM external_alerts WHERE capture_id=? GROUP BY source", (cid,))
     top = db.query("SELECT source, signature, sid, COUNT(*) n FROM external_alerts WHERE capture_id=? GROUP BY source, signature, sid ORDER BY n DESC LIMIT 20", (cid,))
     return {"capture_id": cid, "sources": [dict(r) for r in rows], "top_signatures": [dict(r) for r in top]}

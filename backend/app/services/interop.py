@@ -156,7 +156,9 @@ def _iso(ts: float) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
 
 
-def stix_bundle(db: Database, *, capture_id: int | None = None, project_id: int | None = None, limit: int = 500) -> dict[str, Any]:
+def stix_bundle(db: Database, *, capture_id: int | None = None, project_id: int | None = None,
+                project_ids: list[int] | None = None, limit: int = 500) -> dict[str, Any]:
+    """A bundle for one capture, one project, or a set of projects (the caller's memberships; ``None`` is everything)."""
     conds, params = [], []
     if capture_id is not None:
         conds.append("capture_id=?")
@@ -164,6 +166,9 @@ def stix_bundle(db: Database, *, capture_id: int | None = None, project_id: int 
     if project_id is not None:
         conds.append("project_id=?")
         params.append(project_id)
+    elif project_ids is not None:
+        conds.append(f"project_id IN ({','.join('?' * len(project_ids))})" if project_ids else "1=0")
+        params.extend(project_ids)
     where = ("WHERE " + " AND ".join(conds)) if conds else ""
     findings = db.query(f"SELECT * FROM findings {where} ORDER BY first_seen LIMIT ?", params + [limit])
     incidents = db.query(f"SELECT * FROM incidents {where} ORDER BY first_seen LIMIT ?", params + [limit])

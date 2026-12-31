@@ -7,6 +7,9 @@
 # It creates a service user, a virtualenv, the data directory, an environment file with generated secrets, and a
 # systemd unit. It is written to be safe to read before you run it: every step is a single command you can see.
 set -euo pipefail
+# Everything below copies "the repository", so run from the repository root whatever directory the caller used:
+# without this, `sudo /path/to/NetShield/scripts/install.sh` from elsewhere copied that other directory into $PREFIX.
+cd "$(dirname "$0")/.."
 
 PREFIX=${PREFIX:-/opt/netshield}
 DATA_DIR=${DATA_DIR:-/var/lib/netshield}
@@ -28,7 +31,7 @@ say "  service user:$SERVICE_USER"
 say "  dry run:     $DRY_RUN"
 
 say "1/7 checking prerequisites"
-for cmd in python3 systemctl; do
+for cmd in python3 systemctl rsync; do
   command -v "$cmd" >/dev/null 2>&1 || { say "  missing: $cmd (install it and re-run)"; exit 1; }
 done
 python3 - <<'EOF' || { echo "  Python 3.10 or newer is required"; exit 1; }

@@ -142,6 +142,27 @@ def export_project(db: Any, project_id: int, redact: bool = True,
     return bundle
 
 
+def _table_columns(c: Any, table: str) -> set[str]:
+    """The columns the database actually has. A bundle's keys are data and never reach the SQL text."""
+    return {str(r[1]) for r in c.execute(f"PRAGMA table_info({table})")}
+
+
+def _insert_row(c: Any, table: str, data: dict[str, Any], *, drop: tuple[str, ...] = ("id",)) -> int:
+    """Insert one bundle row, keeping only the columns this build's table has.
+
+    A bundle written by another version carries keys this one does not know; a hand-edited one carries keys that were
+    never column names. Both used to be interpolated into the INSERT's column list, so an unknown key was either a 500
+    or a chance to rewrite the statement. The table decides which keys are columns now, and an unusable row is a 422.
+    """
+    known = _table_columns(c, table)
+    row = {k: v for k, v in data.items() if k not in drop and k in known}
+    if not row:
+        raise ProjectIOError(422, f"the bundle carries no usable column for {table}")
+    cols = ",".join(row)
+    marks = ",".join("?" * len(row))
+    return int(c.execute(f"INSERT INTO {table}({cols}) VALUES ({marks})", tuple(row.values())).lastrowid)
+
+
 def import_project(db: Any, bundle: dict[str, Any], name: str | None, actor: str) -> dict[str, Any]:
     if bundle.get("bundle_version") != BUNDLE_VERSION:
         raise ProjectIOError(422, f"this bundle is version {bundle.get('bundle_version')}; this build reads version {BUNDLE_VERSION}")
@@ -164,36 +185,33 @@ def import_project(db: Any, bundle: dict[str, Any], name: str | None, actor: str
                              cap.get("stats") or "{}", cap.get("created_at") or now))
             cap_map[int(cap["id"])] = int(cur.lastrowid)
         for inc in bundle.get("incidents", []):
+            capture_id = cap_map.get(int(inc["capture_id"]))
+            if capture_id is None:
+                raise ProjectIOError(422, f"incident {inc.get('id')} refers to capture {inc.get('capture_id')}, which the bundle does not contain")
             row = {k: v for k, v in dict(inc).items() if k != "id"}
             row["project_id"] = pid
-            row["capture_id"] = cap_map.get(int(inc["capture_id"]))
-            cols = ",".join(row)
-            marks = ",".join("?" * len(row))
-            cur = c.execute(f"INSERT INTO incidents({cols}) VALUES ({marks})", tuple(row.values()))
-            inc_map[int(inc["id"])] = int(cur.lastrowid)
+            row["capture_id"] = capture_id
+            inc_map[int(inc["id"])] = _insert_row(c, "incidents", row)
         for f in bundle.get("findings", []):
+            capture_id = cap_map.get(int(f["capture_id"]))
+            if capture_id is None:
+                raise ProjectIOError(422, f"finding {f.get('id')} refers to capture {f.get('capture_id')}, which the bundle does not contain")
             row = {k: v for k, v in dict(f).items() if k != "id"}
             row["project_id"] = pid
-            row["capture_id"] = cap_map.get(int(f["capture_id"]))
+            row["capture_id"] = capture_id
             row["incident_id"] = inc_map.get(int(f["incident_id"])) if f.get("incident_id") else None
-            cols = ",".join(row)
-            marks = ",".join("?" * len(row))
-            c.execute(f"INSERT INTO findings({cols}) VALUES ({marks})", tuple(row.values()))
+            _insert_row(c, "findings", row)
         for a in bundle.get("assets", []):
             row = {k: v for k, v in dict(a).items() if k != "id"}
             row["project_id"] = pid
-            cols = ",".join(row)
-            marks = ",".join("?" * len(row))
-            c.execute(f"INSERT INTO assets({cols}) VALUES ({marks})", tuple(row.values()))
+            _insert_row(c, "assets", row)
         for n in bundle.get("investigation_notes", []):
             new_incident = inc_map.get(int(n["incident_id"]))
             if new_incident is None:
                 continue
             row = {k: v for k, v in dict(n).items() if k != "id"}
             row["incident_id"] = new_incident
-            cols = ",".join(row)
-            marks = ",".join("?" * len(row))
-            c.execute(f"INSERT INTO investigation_notes({cols}) VALUES ({marks})", tuple(row.values()))
+            _insert_row(c, "investigation_notes", row)
     counts = {k: len(bundle.get(k, [])) for k in ("captures", "findings", "incidents", "assets", "investigation_notes")}
     db.audit(actor, "project.import", f"project:{pid}", {"name": target, **counts})
     return {"project_id": pid, "name": target, "imported": counts,

@@ -21,7 +21,7 @@ from ....processing.pcapio import CaptureFormatError
 from ....services import membership
 from ....services.queue import QueueFull
 from ....services.analysis import ConflictError, NotFound
-from ..common import REGISTRY, ApiError, Query, RouteDef, not_found, paged, path_id, qint, route, services
+from ..common import REGISTRY, ApiError, Query, RouteDef, not_found, paged, path_id, qint, require_object_project, route, services
 
 
 # ---------------------------------------------------------------- projects
@@ -309,6 +309,7 @@ def get_capture(request: Request) -> dict[str, Any]:
     r = svc.db.one("SELECT * FROM capture_sessions WHERE id=?", (path_id(request),))
     if r is None:
         raise not_found("capture")
+    require_object_project(request, r["project_id"])
     d = _with_job(svc.db, _capture(r))
     if r["status"] == "capturing":
         d["live"] = svc.live.status(r["id"])
@@ -336,6 +337,7 @@ def capture_stats(request: Request) -> dict[str, Any]:
     r = svc.db.one("SELECT * FROM capture_sessions WHERE id=?", (cid,))
     if r is None:
         raise not_found("capture")
+    require_object_project(request, r["project_id"])
     db = svc.db
     return {
         "capture_id": cid, "status": r["status"],
@@ -390,6 +392,10 @@ def live_stop(request: Request, body: LiveStop) -> dict[str, Any]:
 @route("POST", "/analysis/{capture_id:int}/start", "Start (or re-run) analysis of a capture", "Analysis", status=202)
 def analysis_start(request: Request) -> dict[str, Any]:
     svc = services(request)
+    cap = svc.db.one("SELECT project_id FROM capture_sessions WHERE id=?", (path_id(request, "capture_id"),))
+    if cap is None:
+        raise not_found("capture")
+    require_object_project(request, cap["project_id"])
     try:
         try:
             jid = svc.analysis.submit(path_id(request, "capture_id"))
@@ -404,9 +410,12 @@ def analysis_start(request: Request) -> dict[str, Any]:
 
 @route("GET", "/analysis/{job_id:int}", "Get analysis job status", "Analysis")
 def analysis_get(request: Request) -> dict[str, Any]:
-    r = services(request).db.one("SELECT * FROM analysis_jobs WHERE id=?", (path_id(request, "job_id"),))
+    db = services(request).db
+    r = db.one("SELECT * FROM analysis_jobs WHERE id=?", (path_id(request, "job_id"),))
     if r is None:
         raise not_found("job")
+    cap = db.one("SELECT project_id FROM capture_sessions WHERE id=?", (r["capture_id"],))
+    require_object_project(request, cap["project_id"] if cap else None)
     return dict(r)
 
 
@@ -415,6 +424,10 @@ def analysis_replay(request: Request) -> dict[str, Any]:
     from ....services.queue import replay as queue_replay
 
     svc, jid = services(request), path_id(request, "job_id")
+    job = svc.db.one("SELECT capture_id FROM analysis_jobs WHERE id=?", (jid,))
+    if job is not None:
+        cap = svc.db.one("SELECT project_id FROM capture_sessions WHERE id=?", (job["capture_id"],))
+        require_object_project(request, cap["project_id"] if cap else None)
     try:
         out = queue_replay(svc.db, jid)
     except LookupError:
@@ -435,6 +448,10 @@ def analysis_cancel(request: Request) -> dict[str, Any]:
     from ....core.security import CURRENT_ACTOR
 
     svc, jid = services(request), path_id(request, "job_id")
+    job = svc.db.one("SELECT capture_id FROM analysis_jobs WHERE id=?", (jid,))
+    if job is not None:
+        cap = svc.db.one("SELECT project_id FROM capture_sessions WHERE id=?", (job["capture_id"],))
+        require_object_project(request, cap["project_id"] if cap else None)
     try:
         out = svc.analysis.cancel_and_wait(jid)
     except NotFound:

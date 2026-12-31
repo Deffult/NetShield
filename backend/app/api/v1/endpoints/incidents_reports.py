@@ -15,7 +15,7 @@ from ....investigation.evidence import incident_evidence
 from ....reporting.html_report import render_html
 from ....reporting.json_report import build_report
 from ....services import membership
-from ..common import ApiError, Query, not_found, paged, path_id, qstr, route, services
+from ..common import ApiError, Query, not_found, paged, path_id, qstr, require_object_project, route, services
 
 STATUSES = {"new", "investigating", "resolved", "closed"}
 
@@ -62,6 +62,7 @@ def get_incident(request: Request) -> dict[str, Any]:
     r = db.one("SELECT * FROM incidents WHERE id=?", (iid,))
     if r is None:
         raise not_found("incident")
+    require_object_project(request, r["project_id"])
     d = _incident(r)
     from ....services import sla as sla_svc
 
@@ -99,6 +100,7 @@ def patch_incident(request: Request, body: IncidentPatch) -> dict[str, Any]:
     r = db.one("SELECT * FROM incidents WHERE id=?", (iid,))
     if r is None:
         raise not_found("incident")
+    require_object_project(request, r["project_id"])
     if body.status is None and body.title is None:
         raise ApiError(422, "validation_error", "provide 'status' and/or 'title'")
     status = body.status or r["status"]
@@ -121,8 +123,10 @@ class NoteIn(BaseModel):
 @route("POST", "/incidents/{id:int}/notes", "Add an investigation note", "Incidents", NoteIn, 201)
 def add_note(request: Request, body: NoteIn) -> dict[str, Any]:
     db, iid = services(request).db, path_id(request)
-    if not db.one("SELECT 1 FROM incidents WHERE id=?", (iid,)):
+    inc = db.one("SELECT project_id FROM incidents WHERE id=?", (iid,))
+    if inc is None:
         raise not_found("incident")
+    require_object_project(request, inc["project_id"])
     now = time.time()
     # With authentication on, the author is the signed-in user; a client-supplied name would let one analyst sign notes as another.
     author = request.state.user.username if services(request).settings.auth_enabled else body.author
@@ -153,6 +157,9 @@ def create_report(request: Request, body: ReportIn) -> dict[str, Any]:
     db = svc.db
     if (body.capture_id is None) == (body.incident_id is None):
         raise ApiError(422, "validation_error", "provide exactly one of capture_id or incident_id")
+    target = db.one("SELECT project_id FROM capture_sessions WHERE id=?", (body.capture_id,)) if body.capture_id is not None \
+        else db.one("SELECT project_id FROM incidents WHERE id=?", (body.incident_id,))
+    require_object_project(request, target["project_id"] if target else None)
     try:
         rep = build_report(db, body.capture_id, body.incident_id)
     except LookupError as exc:
@@ -185,6 +192,11 @@ def list_reports(request: Request) -> dict[str, Any]:
     db = services(request).db
     q = Query(request, {"created": "created_at"}, "created")
     q.eq("capture_id", "capture_id", cast=int)
+    from ....services import membership
+
+    scope, scope_params = membership.scope_clause(db, request.state.user)
+    if scope:
+        q.add(scope, *scope_params)
     total = db.scalar(f"SELECT COUNT(*) FROM reports {q.where}", q.params)
     tail, p = q.page_sql()
     return paged([_report(r) for r in db.query(f"SELECT * FROM reports {q.where} {tail}", q.params + p)], total, q)
@@ -195,6 +207,7 @@ def get_report(request: Request) -> dict[str, Any]:
     r = services(request).db.one("SELECT * FROM reports WHERE id=?", (path_id(request),))
     if r is None:
         raise not_found("report")
+    require_object_project(request, r["project_id"])
     return _report(r)
 
 
@@ -204,6 +217,7 @@ def download_report(request: Request) -> FileResponse:
     r = svc.db.one("SELECT * FROM reports WHERE id=?", (path_id(request),))
     if r is None:
         raise not_found("report")
+    require_object_project(request, r["project_id"])
     path = svc.settings.report_dir / (r["file_path"].rsplit("/", 1)[-1])  # always resolve inside the report dir
     if not path.is_file():
         raise ApiError(410, "gone", "report file no longer exists")

@@ -8,7 +8,7 @@ from starlette.requests import Request
 
 from ....core.secrets import box as secret_box
 from ....services import taxii, ticketing
-from ..common import ApiError, not_found, qint, route, services
+from ..common import ApiError, not_found, qint, require_object_project, route, services
 
 MASK = "********"
 
@@ -64,7 +64,7 @@ def list_taxii(request: Request) -> dict[str, Any]:
     return {"sources": [_source_row(r) for r in rows], "count": len(rows)}
 
 
-@route("POST", "/integrations/taxii", "Add or replace a TAXII 2.1 intel source", "Integrations", body=TaxiiSourceBody, status=201)
+@route("POST", "/integrations/taxii", "Add or replace a TAXII 2.1 intel source", "Integrations", body=TaxiiSourceBody, status=201, role="admin")
 def add_taxii(request: Request, body: TaxiiSourceBody) -> dict[str, Any]:
     svc = services(request)
     db = svc.db
@@ -75,7 +75,7 @@ def add_taxii(request: Request, body: TaxiiSourceBody) -> dict[str, Any]:
     return _source_row(db.one("SELECT * FROM taxii_sources WHERE name=?", (body.name,)))
 
 
-@route("DELETE", "/integrations/taxii", "Remove a TAXII intel source (indicators it imported stay until they expire)", "Integrations")
+@route("DELETE", "/integrations/taxii", "Remove a TAXII intel source (indicators it imported stay until they expire)", "Integrations", role="admin")
 def delete_taxii(request: Request) -> dict[str, Any]:
     db = services(request).db
     taxii.ensure_schema(db)
@@ -87,7 +87,7 @@ def delete_taxii(request: Request) -> dict[str, Any]:
     return {"deleted": name}
 
 
-@route("POST", "/integrations/taxii/discover", "Read a TAXII server's discovery document and collection list", "Integrations", body=TaxiiDiscover)
+@route("POST", "/integrations/taxii/discover", "Read a TAXII server's discovery document and collection list", "Integrations", body=TaxiiDiscover, role="admin")
 def taxii_discover(request: Request, body: TaxiiDiscover) -> dict[str, Any]:
     try:
         return taxii.discover(body.api_root, taxii._auth({"username": body.username, "secret": body.secret}))
@@ -95,7 +95,7 @@ def taxii_discover(request: Request, body: TaxiiDiscover) -> dict[str, Any]:
         raise ApiError(502, "bad_gateway", str(exc)) from None
 
 
-@route("POST", "/integrations/taxii/poll", "Pull one source into the indicator list now", "Integrations")
+@route("POST", "/integrations/taxii/poll", "Pull one source into the indicator list now", "Integrations", role="admin")
 def taxii_poll(request: Request) -> dict[str, Any]:
     svc = services(request)
     db = svc.db
@@ -123,7 +123,7 @@ def list_tickets(request: Request) -> dict[str, Any]:
     return {"targets": [_target_row(r) for r in rows], "count": len(rows), "recent": [dict(r) for r in links]}
 
 
-@route("POST", "/integrations/tickets", "Add or replace a ticketing target", "Integrations", body=TicketTargetBody, status=201)
+@route("POST", "/integrations/tickets", "Add or replace a ticketing target", "Integrations", body=TicketTargetBody, status=201, role="admin")
 def add_ticket_target(request: Request, body: TicketTargetBody) -> dict[str, Any]:
     svc = services(request)
     db = svc.db
@@ -139,7 +139,7 @@ def add_ticket_target(request: Request, body: TicketTargetBody) -> dict[str, Any
     return _target_row(db.one("SELECT * FROM ticket_targets WHERE name=?", (body.name,)))
 
 
-@route("DELETE", "/integrations/tickets", "Remove a ticketing target", "Integrations")
+@route("DELETE", "/integrations/tickets", "Remove a ticketing target", "Integrations", role="admin")
 def delete_ticket_target(request: Request) -> dict[str, Any]:
     db = services(request).db
     ticketing.ensure_schema(db)
@@ -158,6 +158,9 @@ def ticket_push(request: Request, body: TicketPush) -> dict[str, Any]:
     ticketing.ensure_schema(db)
     if body.finding_id is None and body.incident_id is None:
         raise ApiError(422, "validation_error", "give finding_id or incident_id")
+    target = db.one("SELECT project_id FROM findings WHERE id=?", (body.finding_id,)) if body.finding_id is not None \
+        else db.one("SELECT project_id FROM incidents WHERE id=?", (body.incident_id,))
+    require_object_project(request, target["project_id"] if target else None)
     base = str(request.base_url).rstrip("/")
     try:
         out = ticketing.push(db, body.target, body.finding_id, body.incident_id, base_url=base, box=secret_box(svc.settings))

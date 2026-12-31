@@ -42,11 +42,22 @@ def version(request: Request) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- overview
 def _scope(request: Request) -> tuple[str, list[Any]]:
+    """The project/capture filter for this request, restricted to the projects the caller may read.
+
+    Naming a project or capture is checked centrally (``common.enforce_named_scope``); the unscoped case still needs
+    this clause, or "all projects" would mean every project on the install rather than the caller's own.
+    """
+    from ....services import membership
+
+    db = services(request).db
     cap, proj = qint(request, "capture_id"), qint(request, "project_id")
     if cap is not None:
         return "capture_id=?", [cap]
     if proj is not None:
         return "project_id=?", [proj]
+    scope, params = membership.scope_clause(db, request.state.user)
+    if scope:
+        return scope, params
     return "1=1", []
 
 
@@ -217,8 +228,20 @@ def purge(request: Request) -> dict[str, Any]:
 
 @route("GET", "/baselines", "Per-device behavioural baseline summary for a project", "Baselines")
 def list_baselines(request: Request) -> dict[str, Any]:
+    from ....services import membership
+
     svc = services(request)
-    pid = qint(request, "project_id") or svc.db.scalar("SELECT id FROM projects ORDER BY id LIMIT 1")
+    pid = qint(request, "project_id")
+    if pid is None:  # no project named: the oldest one the caller may read, never the oldest one on the install
+        ids = membership.allowed_project_ids(svc.db, request.state.user)
+        if ids is None:
+            pid = svc.db.scalar("SELECT id FROM projects ORDER BY id LIMIT 1")
+            if pid is None:
+                raise ApiError(404, "not_found", "no project exists")
+        elif ids:
+            pid = ids[0]
+        else:  # no visible project: an empty answer, not a 403 on a viewer route
+            return {"project_id": None, "min_windows_for_established": 12, "window_seconds": 10, "items": []}
     rows = svc.db.query("SELECT device_ip, metric, median, mad, n, window_seconds, config, created_at, updated_at FROM behavioral_baselines WHERE project_id=? ORDER BY device_ip, metric", (pid,))
     devs: dict[str, dict[str, Any]] = {}
     for r in rows:

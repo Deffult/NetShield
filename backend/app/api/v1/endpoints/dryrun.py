@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from starlette.requests import Request
 
 from ....services import dryrun as dryrun_svc
-from ..common import ApiError, route, services
+from ..common import ApiError, require_object_project, route, services
 
 
 class DryRunIn(BaseModel):
@@ -19,6 +19,11 @@ class DryRunIn(BaseModel):
 def dry_run(request: Request, body: DryRunIn) -> dict[str, Any]:
     svc = services(request)
     rule_id = request.path_params["id"]
+    # A dry run reports what a rule would match, including the addresses involved: it may only read captures in
+    # projects the caller is a member of.
+    for cid in body.capture_ids:
+        cap = svc.db.one("SELECT project_id FROM capture_sessions WHERE id=?", (cid,))
+        require_object_project(request, cap["project_id"] if cap else None)
     try:
         return dryrun_svc.run(svc.db, rule_id, body.capture_ids, body.params)
     except LookupError as exc:

@@ -140,10 +140,21 @@ def _derive(row: dict[str, Any], now: float) -> dict[str, Any]:
             "note": "inside the last quarter of its window" if soon else "inside its response window"}
 
 
-def status(db: Database, project_id: int | None = None, *, now: float | None = None, limit: int = 200) -> dict[str, Any]:
-    """Every incident's SLA state, worst first. Computed on read: nothing has to have run for a breach to appear."""
+def status(db: Database, project_id: int | None = None, *, project_ids: list[int] | None = None,
+           now: float | None = None, limit: int = 200) -> dict[str, Any]:
+    """Every incident's SLA state, worst first. Computed on read: nothing has to have run for a breach to appear.
+
+    ``project_ids`` restricts the answer to a set of projects (a caller's memberships) when no single project is named;
+    ``None`` means every project and is for a global administrator.
+    """
     now = time.time() if now is None else now
-    where, params = ("WHERE project_id = ?", [project_id]) if project_id is not None else ("", [])
+    if project_id is not None:
+        where, params = "WHERE project_id = ?", [project_id]
+    elif project_ids is not None:
+        where = f"WHERE project_id IN ({','.join('?' * len(project_ids))})" if project_ids else "WHERE 1=0"
+        params = list(project_ids)
+    else:
+        where, params = "", []
     rows = db.query(f"""SELECT id, project_id, title, severity, status, created_at, sla_started_at, sla_due_at,
                                sla_response_minutes, sla_acknowledged_at
                         FROM incidents {where} ORDER BY COALESCE(sla_due_at, created_at) LIMIT 5000""", params)

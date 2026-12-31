@@ -42,8 +42,13 @@ def get_status(request: Request) -> dict[str, Any]:
     from ....services import escalation as esc_svc
     from ....services import notify as notify_svc
 
+    from ....services import membership
+
     swept = esc_svc.sweep(svc.db, notify_svc.Notifier(svc.db, svc.settings))
-    out = slasvc.status(svc.db, _project(request))
+    project_id = _project(request)
+    # No project named: the board shows the caller's own projects, not every project on the install.
+    out = slasvc.status(svc.db, project_id,
+                        project_ids=None if project_id is not None else membership.allowed_project_ids(svc.db, request.state.user))
     out["escalation"] = {"fired_now": len(swept["fired"]), "note": swept["note"]}
     return out
 

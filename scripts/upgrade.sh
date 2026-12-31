@@ -5,6 +5,8 @@
 #   sudo ./scripts/upgrade.sh --dry-run
 #   sudo ./scripts/upgrade.sh
 set -euo pipefail
+# Step 3 copies "the repository", so run from the repository root whatever directory the caller used.
+cd "$(dirname "$0")/.."
 
 PREFIX=${PREFIX:-/opt/netshield}
 DATA_DIR=${DATA_DIR:-/var/lib/netshield}
@@ -14,6 +16,10 @@ DRY_RUN=0
 
 say() { printf '%s\n' "$*"; }
 run() { if [[ $DRY_RUN -eq 1 ]]; then say "  would run: $*"; else say "  running: $*"; "$@"; fi; }
+
+for cmd in python3 systemctl rsync curl; do
+  command -v "$cmd" >/dev/null 2>&1 || { say "missing: $cmd (install it and re-run)"; exit 1; }
+done
 
 say "NetShield upgrade (dry run: $DRY_RUN)"
 say "1/5 backup before touching anything"

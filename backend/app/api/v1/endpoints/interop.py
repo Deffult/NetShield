@@ -8,6 +8,7 @@ from starlette.responses import PlainTextResponse, JSONResponse
 
 from ....services.interop import sigma_bundle, sigma_rules, stix_bundle
 from ....services.syslog_export import build_syslog, send_syslog
+from ....services import membership
 from ..common import ApiError, qint, qstr, route, services
 
 
@@ -29,7 +30,9 @@ def export_stix(request: Request) -> JSONResponse:
     db = services(request).db
     cap = qint(request, "capture_id")
     proj = qint(request, "project_id")
-    bundle = stix_bundle(db, capture_id=cap, project_id=proj, limit=qint(request, "limit", 500, 1, 5000) or 500)
+    # No project named: the bundle covers the caller's own projects, never every project on the install.
+    ids = None if (cap is not None or proj is not None) else membership.allowed_project_ids(db, request.state.user)
+    bundle = stix_bundle(db, capture_id=cap, project_id=proj, project_ids=ids, limit=qint(request, "limit", 500, 1, 5000) or 500)
     db.audit("user", "export.stix", "", {"capture_id": cap, "project_id": proj, "objects": len(bundle["objects"])})
     return JSONResponse(bundle, headers={"Content-Disposition": 'attachment; filename="netshield-stix.json"', "X-NetShield-Objects": str(len(bundle["objects"]))})
 
@@ -38,7 +41,9 @@ def export_stix(request: Request) -> JSONResponse:
 def export_syslog(request: Request) -> PlainTextResponse:
     svc = services(request)
     cap, proj = qint(request, "capture_id"), qint(request, "project_id")
-    lines, count = build_syslog(svc.db, capture_id=cap, project_id=proj, host=qstr(request, "host", maxlen=100) or "netshield")
+    ids = None if (cap is not None or proj is not None) else membership.allowed_project_ids(svc.db, request.state.user)
+    lines, count = build_syslog(svc.db, capture_id=cap, project_id=proj, host=qstr(request, "host", maxlen=100) or "netshield",
+                                project_ids=ids)
     if (qstr(request, "send", maxlen=5) or "") in ("1", "true", "yes"):
         target = qstr(request, "target", maxlen=200)
         if not target:

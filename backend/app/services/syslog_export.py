@@ -34,7 +34,8 @@ def _rfc5424(severity: str, host: str, app: str, msgid: str, payload: str, ts: f
     return f"<{_pri(severity)}>1 {stamp} {_clean(host, 60) or 'netshield'} {_clean(app, 32) or 'netshield'} - {_clean(msgid, 32) or 'event'} - {payload}\n"
 
 
-def _load(db: Any, capture_id: int | None, project_id: int | None, limit: int = MAX_EVENTS) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def _load(db: Any, capture_id: int | None, project_id: int | None, limit: int = MAX_EVENTS,
+          project_ids: list[int] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     conds, params = [], []
     if capture_id is not None:
         conds.append("capture_id=?")
@@ -42,6 +43,9 @@ def _load(db: Any, capture_id: int | None, project_id: int | None, limit: int = 
     if project_id is not None:
         conds.append("project_id=?")
         params.append(project_id)
+    elif project_ids is not None:
+        conds.append(f"project_id IN ({','.join('?' * len(project_ids))})" if project_ids else "1=0")
+        params.extend(project_ids)
     where = ("WHERE " + " AND ".join(conds)) if conds else ""
     findings = []
     for r in db.query(f"SELECT * FROM findings {where} ORDER BY first_seen LIMIT ?", params + [limit]):
@@ -61,10 +65,11 @@ def _load(db: Any, capture_id: int | None, project_id: int | None, limit: int = 
     return findings, incidents
 
 
-def build_syslog(db: Any, *, capture_id: int | None = None, project_id: int | None = None, host: str = "netshield", limit: int = MAX_EVENTS) -> tuple[list[str], int]:
+def build_syslog(db: Any, *, capture_id: int | None = None, project_id: int | None = None, host: str = "netshield",
+                 limit: int = MAX_EVENTS, project_ids: list[int] | None = None) -> tuple[list[str], int]:
     """One RFC 5424 message per event, built from the same event list the CEF payload comes from, so the
     syslog header (severity, MSGID) always belongs to the CEF body it frames."""
-    findings, incidents = _load(db, capture_id, project_id, limit)
+    findings, incidents = _load(db, capture_id, project_id, limit, project_ids=project_ids)
     events = siem_events(findings, incidents)
     lines = [_rfc5424(e["severity"], host, "netshield", e["sig"], cef_line(e), e["start"]) for e in events]
     return lines, len(lines)

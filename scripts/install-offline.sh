@@ -80,9 +80,33 @@ fi
 say "4/5 installing the application and service"
 run install -d -m 0755 "$PREFIX"
 run rsync -a --delete "$STAGE/app/" "$PREFIX/"
+# The unit runs as $SERVICE_USER with its data in $DATA_DIR and its secrets in $ETC_DIR/netshield.env: without these
+# three steps systemd refuses to start it ("failed to determine user credentials"), so a full offline install has to
+# create them exactly as scripts/install.sh does.
+say "  service user, data directory and environment file"
+run useradd --system --home "$DATA_DIR" --shell /usr/sbin/nologin "$SERVICE_USER" 2>/dev/null || say "  user $SERVICE_USER already exists"
+run install -d -m 0750 -o "$SERVICE_USER" -g "$SERVICE_USER" "$DATA_DIR"
+run install -d -m 0750 "$ETC_DIR"
+if [[ $DRY_RUN -eq 1 ]]; then
+  say "  would write: $ETC_DIR/netshield.env (NETSHIELD_ADMIN_PASSWORD and NETSHIELD_SECRET_KEY generated, mode 0640)"
+elif [[ -f "$ETC_DIR/netshield.env" ]]; then
+  say "  keeping the existing $ETC_DIR/netshield.env"
+else
+  ( umask 0077
+    {
+      printf 'NETSHIELD_ADMIN_PASSWORD=%s\n' "$(python3 -c 'import secrets;print(secrets.token_urlsafe(18))')"
+      printf 'NETSHIELD_SECRET_KEY=%s\n' "$(python3 -c 'import os;print(os.urandom(32).hex())')"
+      printf 'NETSHIELD_DATA_DIR=%s\n' "$DATA_DIR"
+      printf 'NETSHIELD_HOST=127.0.0.1\n'
+      printf 'NETSHIELD_COOKIE_SECURE=off\n'
+    } > "$ETC_DIR/netshield.env" )
+  chown "root:$SERVICE_USER" "$ETC_DIR/netshield.env"
+  chmod 0640 "$ETC_DIR/netshield.env"
+fi
 run install -m 0644 "$PREFIX/deploy/systemd/netshield.service" /etc/systemd/system/netshield.service
 say "5/5 starting the service"
 run systemctl daemon-reload
 run systemctl enable netshield.service
 run systemctl restart netshield.service
-say "done. The environment file is written by scripts/install.sh if it is not present yet; sign in at http://127.0.0.1:8000."
+say "done. Sign in at http://127.0.0.1:8000 with user 'admin' and the password in $ETC_DIR/netshield.env"
+say "(the account must change it at first sign-in). For HTTPS, see docs/INSTALLATION.md."

@@ -1,5 +1,5 @@
 import { get } from "../api.js";
-import { h, clear, loading, errorBox, emptyState, fmtNum, fmtTs, sevBadge, statusBadge, SEVERITIES, select, mono } from "../ui.js";
+import { h, clear, loading, errorBox, emptyState, fmtNum, fmtTs, fmtScore, sevBadge, statusBadge, SEVERITIES, select, mono } from "../ui.js";
 import { lineChart, donut, bars } from "../charts.js";
 
 export async function render(ctx) {
@@ -34,7 +34,7 @@ export async function render(ctx) {
       h("section", { class: "card" }, h("h2", {}, "Findings by severity"), o.detection_by_severity.length ? bars(SEVERITIES.filter((s) => sevMap[s]).map((s) => ({ label: s, value: sevMap[s], cls: `sev-${s}` })), "Findings by severity") : h("p", { class: "muted" }, "No findings in the analyzed data."))));
     body.append(h("section", { class: "card", style: { marginTop: "14px" } }, h("div", { class: "row between" }, h("h2", {}, "Recent incidents"), h("a", { href: "#/incidents" }, "All incidents →")),
       o.recent_incidents.length ? h("div", { class: "table-wrap" }, h("table", { class: "table" }, h("thead", {}, h("tr", {}, ["Severity", "Title", "Source", "Risk", "Confidence", "Status", "First seen (UTC)"].map((x) => h("th", { scope: "col" }, x)))),
-        h("tbody", {}, o.recent_incidents.map((i) => h("tr", {}, h("td", {}, sevBadge(i.severity)), h("td", {}, h("a", { href: `#/incidents/${i.id}` }, i.title)), h("td", {}, mono(i.src_ips.join(", "))), h("td", { class: "num" }, i.risk_score.toFixed(1)), h("td", { class: "num" }, i.confidence_score.toFixed(1)), h("td", {}, statusBadge(i.status)), h("td", {}, fmtTs(i.first_seen))))))) : h("p", { class: "muted" }, "No incidents were generated from the analyzed data."),
+        h("tbody", {}, o.recent_incidents.map((i) => h("tr", {}, h("td", {}, sevBadge(i.severity)), h("td", {}, h("a", { href: `#/incidents/${i.id}` }, i.title)), h("td", {}, mono(i.src_ips.join(", "))), h("td", { class: "num" }, fmtScore(i.risk_score)), h("td", { class: "num" }, fmtScore(i.confidence_score)), h("td", {}, statusBadge(i.status)), h("td", {}, fmtTs(i.first_seen))))))) : h("p", { class: "muted" }, "No incidents were generated from the analyzed data."),
       h("p", { class: "muted" }, "Risk and confidence are heuristic scores (0–100), not calibrated probabilities.")));
   }
   await load();

@@ -33,6 +33,12 @@ SINGLE_ROW_OR_AGGREGATE = {
     "capture_stats": "aggregates over one capture",
     "metrics": "counters and sums, one value per metric",
     "list_taxii": "the TAXII collections in the local configuration, one per configured collection",
+    # these four read one row to find out which project the object belongs to before answering; the lookup is by
+    # primary key, so it is bounded by the id it was given (the object itself is then built by its service)
+    "get_case": "one incident's project, by id",
+    "export_case": "one incident's project, by id",
+    "evidence_pack": "one finding's project, by id",
+    "incident_escalation": "one incident's project, by id",
 }
 
 
