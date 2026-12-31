@@ -54,10 +54,22 @@ function stixCard(scope) {
 function syslogCard(scope) {
   const out = h("div", {});
   const target = h("input", { placeholder: "collector.example:514", value: "127.0.0.1:5514", "aria-label": "Syslog target" });
+  // A failed export answers with a JSON error, and reading the body without checking the status showed that error as if
+  // it were the message list (and, for a send, reported a failure with a green "sent" toast).
+  const exportText = async (url) => {
+    const r = await fetch(url, { headers: { "X-NetShield-CSRF": "1" } });
+    const text = await r.text();
+    if (!r.ok) {
+      let message = r.statusText || `HTTP ${r.status}`;
+      try { message = JSON.parse(text).error?.message || message; } catch (e) { /* not JSON: keep the status text */ }
+      throw new Error(message);
+    }
+    return text;
+  };
   const preview = async () => {
     clear(out).append(loading());
     try {
-      const text = await fetch(`/api/v1/export/syslog${scope.captureId ? `?capture_id=${scope.captureId}` : ""}`, { headers: { "X-NetShield-CSRF": "1" } }).then((r) => r.text());
+      const text = await exportText(`/api/v1/export/syslog${scope.captureId ? `?capture_id=${scope.captureId}` : ""}`);
       const lines = text.split("\n").filter(Boolean);
       clear(out).append(h("p", { class: "muted" }, `${lines.length} RFC 5424 message(s), one CEF payload each.`),
         h("pre", { class: "code-block" }, lines.slice(0, 3).join("\n") || "no events yet"));
@@ -69,9 +81,9 @@ function syslogCard(scope) {
     h("p", { class: "hint" }, "RFC 5424 framing around CEF: priority from severity, hostname, app-name, MSGID = rule id. Control characters are stripped, so a captured DNS name cannot forge a second log line."),
     h("div", { class: "row" }, field("Forward to (UDP)", target), can("analyst") ? h("button", { class: "btn btn-primary", onclick: async () => {
       try {
-        const r = await fetch(`/api/v1/export/syslog?send=1&target=${encodeURIComponent(target.value)}${scope.captureId ? `&capture_id=${scope.captureId}` : ""}`, { headers: { "X-NetShield-CSRF": "1" } }).then((x) => x.text());
+        const r = await exportText(`/api/v1/export/syslog?send=1&target=${encodeURIComponent(target.value)}${scope.captureId ? `&capture_id=${scope.captureId}` : ""}`);
         toast(r.trim(), "success");
-      } catch (e) { toast(e.message, "error"); }
+      } catch (e) { toast(`Not sent: ${e.message}`, "error"); }
     } }, "Send now") : readOnlyNote("Analysts can forward events.")),
     out);
 }

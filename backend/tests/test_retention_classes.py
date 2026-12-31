@@ -98,3 +98,17 @@ def test_reports_are_removed_with_their_file(server, scenario_dir, tmp_path):
     assert out["removed"]["reports"] == 1
     assert db.scalar("SELECT COUNT(*) FROM reports WHERE id=?", (rid,)) == 0
     assert not path.exists(), "the file goes with the row"
+
+
+def test_keep_newest_protects_them_from_the_age_rule_too(server, scenario_dir):
+    """`keep` is a floor: with an age policy set as well, the newest N must still survive."""
+    db = server.app.state.svc.db
+    ids = [_upload(server, scenario_dir, n) for n in ("01_normal_browsing.pcap", "02_port_scan.pcap")]
+    for cid in ids:
+        _age(db, "capture_sessions", "created_at", 400, f"WHERE id={cid}")
+    server.app.state.svc.save_settings({"retention": {"captures": {"days": 30, "keep": 1}}})
+    plan = server.app.state.svc.retention_plan()
+    assert plan["classes"]["captures"]["count"] == 1, "the newest capture is inside the keep floor, so only the other one is planned for removal"
+    out = server.app.state.svc.retention_apply()
+    assert out["removed"]["captures"] == 1
+    assert db.scalar("SELECT COUNT(*) FROM capture_sessions") == 1, "the newest capture survives the age rule"

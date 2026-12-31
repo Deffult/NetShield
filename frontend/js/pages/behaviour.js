@@ -28,7 +28,7 @@ export async function render(ctx) {
     clear(body).append(loading());
     let d, drift;
     try {
-      d = await get("/profiles", { project_id: scope.captureId ? undefined : undefined });
+      d = await get("/profiles");
       drift = await get("/drift");
     } catch (e) { clear(body).append(errorBox(e, load)); return; }
     clear(body);
@@ -72,7 +72,7 @@ export async function render(ctx) {
       clear(dr.body).append(
         kv([["First seen (UTC)", fmtTs(p.first_seen)], ["Last seen (UTC)", fmtTs(p.last_seen)], ["Captures", (p.captures || []).map((c) => `#${c}`).join(", ") || "–"], ["Drift events", String(p.drift.length)]]),
         ...Object.entries(p.features).map(([k, v]) => h("section", {}, h("h3", {}, LABELS[k] || k), h("div", { class: "hint mono" }, (v || []).join(", ") || "none"))),
-        p.findings.length ? h("section", {}, h("h3", {}, "Drift findings"), ...p.findings.map((f) => h("div", { class: "row" }, h("a", { href: "#/detection?rule_id=NS-R020" }, `${f.title}`), h("span", { class: "hint" }, `capture #${f.capture_id} · risk ${f.risk_score}`), h("button", { class: "btn btn-sm", onclick: () => findingDrawer(f.id) }, "Evidence")))) : null,
+        p.findings.length ? h("section", {}, h("h3", {}, "Drift findings"), ...p.findings.map((f) => h("div", { class: "row" }, h("a", { href: `#/detection/${f.id}` }, `${f.title}`), h("span", { class: "hint" }, `capture #${f.capture_id} · risk ${f.risk_score}`), h("button", { class: "btn btn-sm", onclick: () => findingDrawer(f.id) }, "Evidence")))) : null,
         can("admin") ? h("button", { class: "btn btn-danger", onclick: async () => { if (await confirmDialog("Forget this device's profile?", `The learned features for ${ip} are deleted.`, "Reset", true)) { try { await del("/profiles", { device_ip: ip }); toast("Profile reset", "success"); dr.close(); load(); } catch (e) { toast(e.message, "error"); } } } }, "Reset this profile") : null);
     } catch (e) { clear(dr.body).append(errorBox(e)); }
   }

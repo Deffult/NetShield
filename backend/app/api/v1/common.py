@@ -144,16 +144,69 @@ def authorize(request: Request, rd: RouteDef) -> None:
     CURRENT_ACTOR.set(user.username)
 
 
+def enforce_named_scope(request: Request) -> None:
+    """A request may only name a project, or a capture's project, that the caller is a member of.
+
+    Every endpoint that takes ``project_id`` or ``capture_id`` used to filter by it without checking that the caller
+    may see that project, so a signed-in viewer could read another project's devices, flows, findings and incidents by
+    guessing an id. The check lives here, next to the role check, so a route cannot forget it; a route that then also
+    needs the *unscoped* view restricted still has to add ``membership.scope_clause`` to its own query.
+    """
+    user = getattr(request.state, "user", None)
+    if user is None:
+        return
+    from ...services import membership
+
+    svc = services(request)
+    project_id: int | None = None
+    raw = (request.query_params.get("project_id") or "").strip()
+    if raw:
+        if not raw.isdigit():
+            return  # not a project reference; the handler's own parser answers with a 422
+        project_id = int(raw)
+    else:
+        raw = (request.query_params.get("capture_id") or "").strip()
+        if not raw or not raw.isdigit():
+            return
+        row = svc.db.one("SELECT project_id FROM capture_sessions WHERE id=?", (int(raw),))
+        if row is None:
+            return  # nothing to leak: the handler answers 404, or an empty list
+        project_id = int(row["project_id"])
+    try:
+        membership.require(svc.db, user, project_id, "viewer")
+    except membership.MembershipError as exc:
+        raise ApiError(exc.status, exc.code, exc.message) from None
+
+
+def require_object_project(request: Request, project_id: Any) -> None:
+    """Refuse an object that belongs to a project the caller is not a member of.
+
+    The id in the path is a claim, not a permission: without this, any signed-in user could read another project's
+    incident, finding, flow or device by guessing its id. Answered as 404, not 403, so the reply does not confirm that
+    the object exists in a project the caller cannot see.
+    """
+    if project_id is None:
+        return
+    from ...services import membership
+
+    try:
+        membership.require(services(request).db, request.state.user, int(project_id), "viewer")
+    except membership.MembershipError as exc:
+        raise ApiError(404, "not_found", "not found") from None
+
+
 def make_endpoint(rd: RouteDef) -> Callable[[Request], Any]:
     if inspect.iscoroutinefunction(rd.handler):  # natively async handlers (multipart upload)
         async def guarded(request: Request) -> Response:
             authorize(request, rd)
+            enforce_named_scope(request)
             return await rd.handler(request)  # type: ignore[no-any-return]
 
         return guarded
 
     async def endpoint(request: Request) -> Response:
         authorize(request, rd)
+        enforce_named_scope(request)
         body = None
         if rd.body is not None:
             raw = await request.body()

@@ -26,6 +26,9 @@ export async function render(ctx) {
 
 async function detail(ctx, id) {
   const { root } = ctx;
+  // detail() renders the whole page and is called again after a note is added, so it has to start from an empty root:
+  // appending to the previous render showed the case twice, and once more with every note.
+  clear(root);
   root.append(h("p", {}, h("a", { href: "#/case" }, "← All cases")));
   const box = h("div", {});
   root.append(box);

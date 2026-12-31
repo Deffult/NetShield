@@ -46,7 +46,7 @@ export async function render(ctx) {
           h("td", {}, fmtTs(i.ts)),
           h("td", {}, h("span", { class: "badge" }, i.kind)),
           h("td", {}, i.kind === "incident" ? h("a", { href: `#/incidents/${i.id}` }, i.title)
-            : i.kind === "finding" ? h("a", { href: `#/detection?finding=${i.id}` }, i.title) : mono(i.title)),
+            : i.kind === "finding" ? h("a", { href: `#/detection/${i.id}` }, i.title) : mono(i.title)),
           h("td", {}, h("a", { href: `#/capture` }, i.capture_name)),
           h("td", {}, i.severity ? sevBadge(i.severity) : null, i.status ? statusBadge(i.status) : null,
             i.kind === "flow" ? h("span", { class: "muted" }, ` ${fmtNum(i.packets)} pkts, ${fmtNum(i.bytes)} B${i.state ? `, ${i.state}` : ""}`) : null))))))));

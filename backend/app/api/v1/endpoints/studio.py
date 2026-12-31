@@ -8,7 +8,7 @@ from starlette.requests import Request
 
 from ....detection.dsl import DslError, compile_rule, grammar
 from ....services import rule_studio as studio
-from ..common import ApiError, route, services
+from ..common import ApiError, require_object_project, route, services
 
 
 class RuleSource(BaseModel):
@@ -34,6 +34,21 @@ class AdhocRun(BaseModel):
 
 class EnabledIn(BaseModel):
     enabled: bool
+
+
+def _check_capture_ref(request: Request, ref: str) -> None:
+    """A rule run reads a capture, so a capture reference may only name one in a project the caller may read.
+
+    ``scenario:<name>`` names a bundled demo capture, not stored data, and needs no check.
+    """
+    text = (ref or "").strip()
+    if not text.startswith("capture:"):
+        return
+    cid = text.split(":", 1)[1].strip()
+    if not cid.isdigit():
+        return  # the studio answers with its own error for a malformed reference
+    cap = services(request).db.one("SELECT project_id FROM capture_sessions WHERE id=?", (int(cid),))
+    require_object_project(request, cap["project_id"] if cap else None)
 
 
 def _studio_error(exc: studio.StudioError) -> ApiError:
@@ -110,6 +125,7 @@ def validate_rule(request: Request, body: RuleSource) -> dict[str, Any]:
 @route("POST", "/studio/run", "Run unsaved rule source against a capture and report what it would produce", "Detection Studio", body=AdhocRun)
 def run_adhoc(request: Request, body: AdhocRun) -> dict[str, Any]:
     svc = services(request)
+    _check_capture_ref(request, body.capture_ref)
     try:
         compile_rule(body.source)
     except DslError as exc:
@@ -129,6 +145,7 @@ def list_tests(request: Request) -> dict[str, Any]:
 
 @route("POST", "/studio/rules/{id}/tests", "Add a harness test case (capture, expected finding count, expected source)", "Detection Studio", body=TestCaseIn, status=201)
 def add_test(request: Request, body: TestCaseIn) -> dict[str, Any]:
+    _check_capture_ref(request, body.capture_ref)
     try:
         return studio.add_test(services(request).db, request.path_params["id"], body.name, body.capture_ref, body.min_findings, body.max_findings, body.expect_entity)
     except studio.StudioError as exc:

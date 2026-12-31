@@ -88,6 +88,21 @@ def test_an_edited_pack_fails_verification(server, scenario_dir):
     assert st == 200 and ver["valid"] is False
 
 
+def test_a_pack_pasted_as_text_still_verifies(server, scenario_dir):
+    """The Evidence Packs page posts the pasted pack as text. Parsing and re-serialising it in the browser turns 1.0
+    into 1, which changes the manifest and fails the HMAC on a pack nobody edited, so the server parses the text."""
+    server.analyze_file(scenario_dir / "10_mixed.pcap")
+    fid = server.get(f"{A}/findings?limit=1")[1]["items"][0]["id"]
+    pack = server.request("GET", f"{A}/findings/{fid}/evidence-pack?redact=0")[1]
+    text = json.dumps(pack)  # 1.0 stays 1.0 here, as it is in the file the page hands out
+    assert "1.0" in text
+    st, ver, _ = server.request("POST", f"{A}/evidence/verify", {"pack": text})
+    assert st == 200 and ver["valid"] is True, ver
+    # text that is not a pack is a clear 422, not a 500
+    st2, body, _ = server.request("POST", f"{A}/evidence/verify", {"pack": "{not json"})
+    assert st2 == 422 and "valid JSON" in json.dumps(body), body
+
+
 def test_a_pack_without_a_signature_is_rejected(server):
     st, body, _ = server.request("POST", f"{A}/evidence/verify", {"pack": {"finding": {"id": 1}}})
     assert st == 422 and "signature" in json.dumps(body)

@@ -85,15 +85,18 @@ export function showLogin(message) {
   });
 }
 
-// Used when the server says the account must change its password mid-session.
+// Used when the server says the account must change its password mid-session. One overlay serves every caller: a
+// second request joins the first promise instead of returning an unresolved one (which left its caller waiting for ever).
+let passwordChange = null;
 export function forcePasswordChange() {
-  return new Promise((resolve) => {
-    if (document.querySelector(".auth-wrap")) return;
+  if (passwordChange) return passwordChange;
+  passwordChange = new Promise((resolve) => {
     const wrap = h("div", { class: "auth-wrap" });
     const done = () => { wrap.remove(); resolve(); };
     wrap.append(h("div", { class: "card auth-form-wrap" }, passwordForm({ title: "Set a new password", intro: "This account must choose its own password before it can be used.", submitLabel: "Set password", onDone: done })));
     document.body.append(wrap);
-  });
+  }).finally(() => { passwordChange = null; });
+  return passwordChange;
 }
 
 export async function signOut() {

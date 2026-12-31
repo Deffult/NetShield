@@ -8,7 +8,7 @@ from starlette.requests import Request
 
 from ....services import escalation as esc_svc
 from ....services import notify as notify_svc
-from ..common import ApiError, path_id, route, services
+from ..common import ApiError, path_id, require_object_project, route, services
 
 
 class StepIn(BaseModel):
@@ -50,7 +50,11 @@ def sweep(request: Request) -> dict[str, Any]:
 
 @route("GET", "/escalation/incidents/{id:int}", "One incident's escalation state and the chain of who was paged and when", "Triage")
 def incident_escalation(request: Request) -> dict[str, Any]:
-    return esc_svc.state(services(request).db, path_id(request))
+    db = services(request).db
+    iid = path_id(request)
+    row = db.one("SELECT project_id FROM incidents WHERE id=?", (iid,))
+    require_object_project(request, row["project_id"] if row else None)
+    return esc_svc.state(db, iid)
 
 
 @route("GET", "/escalation/unanswered", "Incidents where nobody answered, with the chain that shows who was paged", "Triage")

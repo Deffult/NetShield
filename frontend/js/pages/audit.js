@@ -30,8 +30,9 @@ export async function render(ctx) {
   const loadActions = async () => {
     try {
       const a = await get("/audit/actions");
+      // Element.append() turns an array into one text node ("[object HTMLButtonElement]"); the buttons go in one at a time.
       clear(actions).append(h("button", { class: "btn btn-sm", onclick: () => { filter = ""; page = 1; load(); } }, "All actions"),
-        a.items.slice(0, 12).map((x) => h("button", { class: "btn btn-sm", onclick: () => { filter = x.action; page = 1; load(); } }, `${x.action} (${x.n})`)));
+        ...a.items.slice(0, 12).map((x) => h("button", { class: "btn btn-sm", onclick: () => { filter = x.action; page = 1; load(); } }, `${x.action} (${x.n})`)));
     } catch (e) { /* the table already shows the failure */ }
   };
   loadActions();

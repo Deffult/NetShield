@@ -111,8 +111,7 @@ export async function render(ctx) {
         h("td", {}, h("div", { class: "row" },
           h("button", { class: "btn btn-sm", onclick: () => details(c.id) }, "Details"),
           c.status === "analyzed" ? h("button", { class: "btn btn-sm", onclick: () => { setScope(c.id); location.hash = "#/incidents"; } }, "Incidents") : null,
-          running && can("analyst") ? h("button", { class: "btn btn-sm btn-danger", onclick: async () => { try { await post(`/analysis/${j.id}/cancel`); toast("Cancellation requested"); } catch (e) { toast(e.message, "error"); } await loadList(); } }, "Cancel")
-            : running && can("analyst") ? h("button", { class: "btn btn-sm btn-danger", onclick: async () => {
+          running && can("analyst") ? h("button", { class: "btn btn-sm btn-danger", onclick: async () => {
               if (!(await confirmDialog("Cancel analysis", `Stop analysing ${c.name}? Packets already parsed stay stored; the rest are not analysed.`, "Cancel analysis", true))) return;
               try {
                 const out = await post(`/analysis/${c.job.id}/cancel`);
@@ -161,7 +160,7 @@ export async function render(ctx) {
     const msg = h("div", { id: "ext-msg", role: "status" });
     const go = h("button", { class: "btn", id: "ext-import", onclick: async () => {
       const f = file.files[0];
-      if (!f) { toast("Choose a file first", "bad"); return; }
+      if (!f) { toast("Choose a file first", "error"); return; }
       go.disabled = true;
       try {
         const r = await post(`/captures/${id}/external-alerts`, { text: await f.text(), source: src.value });
@@ -172,7 +171,7 @@ export async function render(ctx) {
     sec.append(h("div", { class: "form-row" }, field("Alert file (up to ~12 MB)", file), field("Format", src), go), msg);
     if (can("admin") && info.sources.length) sec.append(h("button", { class: "btn btn-sm btn-danger", id: "ext-remove", onclick: async () => {
       if (!(await confirmDialog("Remove imported alerts", "Remove all imported Suricata/Zeek alerts for this capture and re-analyze it?", "Remove", true))) return;
-      try { await del(`/captures/${id}/external-alerts`); toast("Removed; re-analysis started"); changed(); } catch (e) { toast(e.message, "bad"); }
+      try { await del(`/captures/${id}/external-alerts`); toast("Removed; re-analysis started"); changed(); } catch (e) { toast(e.message, "error"); }
     } }, "Remove imported alerts"));
     return sec;
   }

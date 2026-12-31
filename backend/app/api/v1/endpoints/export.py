@@ -12,7 +12,8 @@ from ....detection.engine import RULES_BY_ID
 from ....detection.mitre import merge, techniques_for
 from ....services import opensearch as os_svc
 from ....services.siem_export import MAX_EVENTS, to_cef, to_jsonl
-from ..common import ApiError, qfloat, qint, qstr, route, services
+from ....services import membership
+from ..common import ApiError, qfloat, qint, qstr, require_object_project, route, services
 
 
 def _f(row: Any) -> dict[str, Any]:
@@ -63,6 +64,15 @@ def export_opensearch(request: Request, body: OpenSearchBody) -> dict[str, Any]:
     if body.min_risk is not None:
         conds.append("risk_score >= ?")
         params.append(body.min_risk)
+    if body.capture_id or body.project_id:
+        target = db.one("SELECT project_id FROM capture_sessions WHERE id=?", (body.capture_id,)) if body.capture_id \
+            else db.one("SELECT id AS project_id FROM projects WHERE id=?", (body.project_id,))
+        require_object_project(request, target["project_id"] if target else None)
+    else:  # no scope named in the body: the caller's own projects
+        scope, scope_params = membership.scope_clause(db, request.state.user)
+        if scope:
+            conds.append(scope)
+            params.extend(scope_params)
     where = ("WHERE " + " AND ".join(conds)) if conds else ""
     findings = [_f(r) for r in db.query(f"SELECT * FROM findings {where} ORDER BY first_seen, id LIMIT ?", [*params, MAX_EVENTS])]
     incidents = [_i(r) for r in db.query(f"SELECT * FROM incidents {where} ORDER BY first_seen, id LIMIT ?", [*params, MAX_EVENTS])]
@@ -116,6 +126,11 @@ def export_events(request: Request) -> PlainTextResponse:
     if min_risk is not None:
         conds.append("risk_score >= ?")
         params.append(min_risk)
+    if not cap and not proj:  # no scope named: the caller's own projects, never every project on the install
+        scope, scope_params = membership.scope_clause(db, request.state.user)
+        if scope:
+            conds.append(scope)
+            params.extend(scope_params)
     where = ("WHERE " + " AND ".join(conds)) if conds else ""
     findings = [_f(r) for r in db.query(f"SELECT * FROM findings {where} ORDER BY first_seen, id LIMIT ?", [*params, MAX_EVENTS])] if kind in ("findings", "both") else []
     incidents = [_i(r) for r in db.query(f"SELECT * FROM incidents {where} ORDER BY first_seen, id LIMIT ?", [*params, MAX_EVENTS])] if kind in ("incidents", "both") else []

@@ -15,14 +15,30 @@ from ..common import ApiError, qint, qstr, route, services
 
 
 def _project(request: Request) -> int:
+    """The project this request is about: the one it names, else the first one the caller may read.
+
+    It used to fall back to the first project on the install, which handed every caller project 1's assets,
+    behaviour profiles, drift and TLS inventory whether or not they were a member of it.
+    """
+    from ....services import membership
+
     db = services(request).db
     pid = qint(request, "project_id")
     if pid is not None:
         return pid
-    v = db.scalar("SELECT id FROM projects ORDER BY id LIMIT 1")
-    if v is None:
-        raise ApiError(404, "not_found", "no project exists")
-    return int(v)
+    ids = membership.allowed_project_ids(db, request.state.user)
+    if ids is None:  # global administrator: any project is readable, so the oldest is as good a default as any
+        v = db.scalar("SELECT id FROM projects ORDER BY id LIMIT 1")
+        if v is None:
+            raise ApiError(404, "not_found", "no project exists")
+        return int(v)
+    if not ids:
+        if request.method == "GET":
+            # No project is visible to this account, and an empty answer is the right one: a viewer route must not turn
+            # into a 403 just because the account has not been added to a project yet.
+            return 0
+        raise ApiError(403, "not_a_member", "you are not a member of any project")
+    return int(ids[0])
 
 
 @route("GET", "/profiles", "Per-device behaviour profiles: the features each internal device has shown so far", "Behaviour")

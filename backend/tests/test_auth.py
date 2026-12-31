@@ -118,10 +118,23 @@ def test_cookie_sessions_need_csrf_header_but_bearer_does_not(server):
     assert server.request("GET", f"{A}/projects", headers={"Cookie": cookie})[0] == 200  # reads need no header
 
 
+def _join(admin: Client, username: str, project_id: int, role: str) -> None:
+    """Make an account a member of a project.
+
+    Project data is membership-scoped, so a freshly created account can read nothing until it is added; these role
+    tests are about what a role may do inside a project it belongs to.
+    """
+    uid = next(u["id"] for u in admin.get(f"{A}/users")[1]["items"] if u["username"] == username)
+    st, body, _ = admin.request("POST", f"{A}/projects/{project_id}/members", {"user_id": uid, "role": role})
+    assert st == 201, body
+
+
 def test_role_matrix(server, admin, scenario_dir: Path):
     viewer, analyst = make_user(admin, "vera", "viewer"), make_user(admin, "alan", "analyst")
     cap, _ = admin.analyze_file(scenario_dir / "10_mixed.pcap")
     iid = admin.get(f"{A}/incidents")[1]["items"][0]["id"]
+    for name, role in (("vera", "viewer"), ("alan", "analyst")):
+        _join(admin, name, cap["project_id"], role)
     # viewer: read only
     assert viewer.get(f"{A}/incidents")[0] == 200 and viewer.get(f"{A}/flows")[0] == 200 and viewer.get(f"{A}/overview")[0] == 200
     for method, path, body in (("PATCH", f"/incidents/{iid}", {"status": "closed"}), ("POST", f"/incidents/{iid}/notes", {"body": "x"}), ("POST", "/reports", {"capture_id": cap["id"]}), ("POST", "/projects", {"name": "v"}), ("POST", f"/analysis/{cap['id']}/start", {})):
@@ -145,6 +158,7 @@ def test_note_author_cannot_be_spoofed(server, admin, scenario_dir: Path):
     admin.analyze_file(scenario_dir / "10_mixed.pcap")
     iid = admin.get(f"{A}/incidents")[1]["items"][0]["id"]
     analyst = make_user(admin, "alan", "analyst")
+    _join(admin, "alan", admin.get(f"{A}/incidents/{iid}")[1]["project_id"], "analyst")
     st, note, _ = analyst.request("POST", f"{A}/incidents/{iid}/notes", {"body": "hello", "author": "admin"})
     assert st == 201 and note["author"] == "alan"
 

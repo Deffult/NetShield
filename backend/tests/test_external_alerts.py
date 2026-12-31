@@ -151,6 +151,12 @@ def test_roles_for_import_and_delete(server, scenario_dir: Path):
     cap = _analyze(server, scenario_dir)
     body = {"text": eve(cap["first_ts"] + 5, SCANNER, "192.168.1.20")}
     viewer, analyst = make_user(server, "vera", "viewer"), make_user(server, "ana", "analyst")
+    # the capture belongs to a project, and reading or importing into it needs membership: a viewer who is not a
+    # member is refused with 404, which is what makes the role assertion below mean something
+    project_id = cap["project_id"]
+    for name, role in (("vera", "viewer"), ("ana", "analyst")):
+        uid = next(u["id"] for u in server.get(f"{A}/users")[1]["items"] if u["username"] == name)
+        assert server.request("POST", f"{A}/projects/{project_id}/members", {"user_id": uid, "role": role})[0] == 201
     assert viewer.request("POST", f"{A}/captures/{cap['id']}/external-alerts", body)[0] == 403
     assert viewer.get(f"{A}/captures/{cap['id']}/external-alerts")[0] == 200
     st, out, _ = analyst.request("POST", f"{A}/captures/{cap['id']}/external-alerts", body)

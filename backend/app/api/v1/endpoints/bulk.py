@@ -25,14 +25,24 @@ class BulkIn(BaseModel):
 
 
 def _project(request: Request) -> int:
+    """The project to act in: the one named, else the oldest one the caller is a member of.
+
+    The fallback used to be the oldest project on the install, so a user whose only project was created later got a
+    403 from the membership check below on a request that named no project at all.
+    """
     db = services(request).db
     pid = qint(request, "project_id")
     if pid is not None:
         return pid
-    v = db.scalar("SELECT id FROM projects ORDER BY id LIMIT 1")
-    if v is None:
-        raise ApiError(404, "not_found", "no project exists")
-    return int(v)
+    ids = membership.allowed_project_ids(db, request.state.user)
+    if ids is None:
+        v = db.scalar("SELECT id FROM projects ORDER BY id LIMIT 1")
+        if v is None:
+            raise ApiError(404, "not_found", "no project exists")
+        return int(v)
+    if not ids:
+        raise ApiError(403, "not_a_member", "you are not a member of any project")
+    return int(ids[0])
 
 
 @route("POST", "/triage/bulk", "Apply one action (assign, status, suppress, tag, untag) to a selection of findings or incidents, with an audit entry per item", "Triage", BulkIn, 200, role="analyst")

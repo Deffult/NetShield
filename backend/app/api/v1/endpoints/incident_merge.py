@@ -8,7 +8,7 @@ from starlette.requests import Request
 
 from ....services import incident_merge as merge_svc
 from ....services import membership
-from ..common import ApiError, not_found, path_id, route, services
+from ..common import ApiError, not_found, path_id, require_object_project, route, services
 
 
 class MergeIn(BaseModel):
@@ -20,12 +20,19 @@ class SplitIn(BaseModel):
 
 
 def _require(request: Request, incident_id: int) -> Any:
-    """The caller has to be able to write the incident's project before anything is changed."""
+    """The caller has to be able to write the incident's project before anything is changed.
+
+    The membership error is translated here: an uncaught MembershipError reaches the server as a 500, which told a
+    caller who simply is not a member of the project that the server had broken.
+    """
     svc = services(request)
     inc = svc.db.one("SELECT project_id FROM incidents WHERE id=?", (incident_id,))
     if inc is None:
         raise not_found("incident")
-    membership.require(svc.db, request.state.user, int(inc["project_id"]), "analyst")
+    try:
+        membership.require(svc.db, request.state.user, int(inc["project_id"]), "analyst")
+    except membership.MembershipError as exc:
+        raise ApiError(exc.status, exc.code, exc.message) from None
     return inc
 
 
@@ -76,8 +83,10 @@ def undo_split(request: Request) -> dict[str, Any]:
 @route("GET", "/incidents/{id:int}/merged", "The incidents merged into this one, and whether this one is itself merged elsewhere", "Triage")
 def merged(request: Request) -> dict[str, Any]:
     svc, iid = services(request), path_id(request)
-    if svc.db.one("SELECT 1 FROM incidents WHERE id=?", (iid,)) is None:
+    inc = svc.db.one("SELECT project_id FROM incidents WHERE id=?", (iid,))
+    if inc is None:
         raise not_found("incident")
+    require_object_project(request, inc["project_id"])
     return {"incident_id": iid, "members": merge_svc.merged_members(svc.db, iid),
             "merged_into": merge_svc.merged_into(svc.db, iid),
             "note": ("A merge is a link: members keep their own findings, notes and SLA clock. This incident's case view is "

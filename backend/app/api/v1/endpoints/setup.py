@@ -1,7 +1,7 @@
 """First-run setup: what is still unconfigured, and the one action that has no other endpoint.
 
 This is deliberately thin. Every step of the wizard already has a home - the password change is
-PATCH /auth/password, retention is PATCH /settings, a capture is POST /captures/upload - so the wizard reports their
+POST /auth/change-password, retention is PATCH /settings, a capture is POST /captures/upload - so the wizard reports their
 state and points at them rather than growing a second settings API. The only thing it adds is the last step: analysing
 a capture that ships with the product, so a fresh install can prove end to end that analysis works without the operator
 first having to find a PCAP.
@@ -38,7 +38,7 @@ def _steps(svc: Any) -> list[dict[str, Any]]:
             "done": must_change == 0,
             "detail": (f"{must_change} administrator account(s) still use the generated password"
                        if must_change else "the administrator password has been changed"),
-            "endpoint": "PATCH /api/v1/auth/password",
+            "endpoint": "POST /api/v1/auth/change-password",
         },
         {
             "key": "retention",

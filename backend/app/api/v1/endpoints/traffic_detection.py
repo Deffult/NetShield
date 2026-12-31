@@ -13,7 +13,7 @@ from ....detection.mitre import coverage, techniques_for
 from ....investigation.evidence import finding_row, flow_row
 from ....services.analysis import load_rule_config
 from ....services import membership
-from ..common import ApiError, Query, not_found, paged, path_id, qfloat, qint, qstr, route, services
+from ..common import ApiError, Query, not_found, paged, path_id, qfloat, qint, qstr, require_object_project, route, services
 
 # What a flow row can be pivoted on, in one place: the query parameter each field filters with, and the label a person
 # reads. GET /flows/pivotable serves this list so a client never invents a parameter name, and the test walks the list
@@ -57,6 +57,9 @@ def list_flows(request: Request) -> dict[str, Any]:
     q.eq("src_port", "src_port", cast=int)
     q.eq("state", "state")
     q.eq("app_proto", "app_proto")
+    scope, scope_params = membership.scope_clause(db, request.state.user)
+    if scope:
+        q.add(scope, *scope_params)
     ip = qstr(request, "ip")
     if ip:
         q.add("(src_ip = ? OR dst_ip = ?)", ip, ip)
@@ -84,6 +87,7 @@ def get_flow(request: Request) -> dict[str, Any]:
     r = db.one("SELECT * FROM flows WHERE id=?", (fid,))
     if r is None:
         raise not_found("flow")
+    require_object_project(request, r["project_id"])
     d = flow_row(r)
     d["related_findings"] = [{"id": f["id"], "rule_id": f["rule_id"], "title": f["title"], "severity": f["severity"], "incident_id": f["incident_id"]}
                              for f in db.query("SELECT id, rule_id, title, severity, incident_id FROM findings WHERE capture_id=? AND evidence LIKE ?", (r["capture_id"], f'%"flow_ids":%{fid}%'))
@@ -98,6 +102,9 @@ def list_devices(request: Request) -> dict[str, Any]:
     q.eq("capture_id", "capture_id", cast=int)
     q.eq("project_id", "project_id", cast=int)
     q.eq("scope", "scope", {"internal", "external", "unknown", "multicast", "broadcast"})
+    scope, scope_params = membership.scope_clause(db, request.state.user)
+    if scope:
+        q.add(scope, *scope_params)
     text = qstr(request, "q", maxlen=60)
     if text:
         q.add("(ip LIKE ? OR mac LIKE ?)", f"%{text}%", f"%{text}%")
@@ -113,6 +120,7 @@ def get_device(request: Request) -> dict[str, Any]:
     r = db.one("SELECT * FROM devices WHERE id=?", (path_id(request),))
     if r is None:
         raise not_found("device")
+    require_object_project(request, r["project_id"])
     cid, ip = r["capture_id"], r["ip"]
     d = dict(r)
     d["flows_out"] = db.scalar("SELECT COUNT(*) FROM flows WHERE capture_id=? AND src_ip=?", (cid, ip))
@@ -180,6 +188,7 @@ def get_finding(request: Request) -> dict[str, Any]:
     r = db.one("SELECT * FROM findings WHERE id=?", (path_id(request),))
     if r is None:
         raise not_found("finding")
+    require_object_project(request, r["project_id"])
     d = finding_row(r)
     from ....services import suppressions as sup_svc
 

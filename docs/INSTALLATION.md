@@ -102,7 +102,7 @@ each checked against the server rather than remembered by the page:
 
 | Step | Done when | What it calls |
 |---|---|---|
-| Change the generated administrator password | no administrator account still has `must_change` set | `PATCH /api/v1/auth/password` |
+| Change the generated administrator password | no administrator account still has `must_change` set | `POST /api/v1/auth/change-password` |
 | Choose how long data is kept | settings have been saved at least once | `PATCH /api/v1/settings` |
 | Analyse a sample capture | a capture has reached `analyzed` | `POST /api/v1/setup/sample` |
 
